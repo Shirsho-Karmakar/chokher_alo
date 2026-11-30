@@ -42,6 +42,13 @@ Client navigation updates titles/canonical/social metadata. Direct requests get 
 
 ## Production and Vercel
 
+- Use the GitHub repository `Shirsho-Karmakar/chokher_alo`. The Django/Vite and
+  customer-authentication changes are on `migration/django-react-vite`; deploy
+  that branch as a preview first. Importing only `main` will use the older app.
+- Set the Root Directory to the repository root (leave it empty), Framework
+  Preset to **Django**, Node.js to **22.x**, and leave Output Directory at its
+  framework default. The browser assets in `frontend/dist` are part of the
+  Django deployment, not a separate Vite project.
 - Build/deploy from the repository root with the Django framework and `bash scripts/build-vercel.sh`.
 - Configure `DJANGO_SETTINGS_MODULE=config.settings.production`, database/hosts/origins/provider settings, and `STOREFRONT_VITE_DEV_SERVER=` in the hosting environment. Turn demo mode off.
 - The Vite build must finish before Django static collection, so `frontend/dist` is available in `STATICFILES_DIRS`.
@@ -52,6 +59,31 @@ Client navigation updates titles/canonical/social metadata. Direct requests get 
 - Other hosts must serve `/static/*` from collected files and map `/products/*` to collected `products/`; route document/API requests to Django.
 - Publish the manifest and its assets together. Retain previous hashed assets long enough for existing browser sessions.
 - Preserve private-response cache headers, session/CSRF cookies, original webhook bodies/signatures, and file responses.
+
+Required hosting environment values:
+
+| Name | Value |
+|---|---|
+| `DJANGO_SETTINGS_MODULE` | `config.settings.production` |
+| `DJANGO_SECRET_KEY` | The project's existing secure Django key, or a newly generated key for a new project |
+| `DJANGO_DEBUG` | `False` |
+| `DATABASE_URL` | The PostgreSQL/Neon URL for the deployment's database; no separate `DB_NAME`, `DB_USER`, or `DB_PASSWORD` is needed |
+| `DJANGO_ALLOWED_HOSTS` | The deployment/custom hostnames, separated by commas, without `https://` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | The matching complete `https://` origins, separated by commas |
+| `PHONE_EMAIL_CLIENT_ID` | `11801880840478663699` |
+| `STOREFRONT_VITE_DEV_SERVER` | Empty, or remove an inherited development value |
+| `STOREFRONT_DEMO_CATALOG` | `false` |
+
+Keep existing Razorpay and private Blob integration values in the hosting
+environment. Configure a private Blob store before using prescription uploads;
+the local filesystem is not persistent cloud storage. Allow the deployment's
+hostname in the Phone.Email dashboard if domain restrictions are enabled.
+
+Apply pending database migrations to the selected database before testing
+login. Migration is a separate release step, not an automatic build command,
+so preview builds cannot unexpectedly change the production schema. Validate
+the preview's public pages, hashed static assets, `/backend/auth/session/`,
+account registration/login and file access before assigning a production domain.
 
 The deployment configuration is prepared locally, not verified against a live Vercel preview. Provider callbacks and private Blob/OIDC access must be checked there before cutover. The existing 10 MB prescription allowance exceeds Vercel Functions' 4.5 MB request limit; larger uploads need a separate direct-to-storage implementation. This migration leaves that existing upload policy unchanged.
 

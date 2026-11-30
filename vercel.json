@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "django",
   "buildCommand": "bash scripts/build-vercel.sh",
+  "functions": {
+    "config/asgi.py": {
+      "includeFiles": "frontend/dist/.vite/manifest.json"
+    }
+  },
   "rewrites": [
     { "source": "/products/:path*", "destination": "/static/products/:path*" }
   ]
