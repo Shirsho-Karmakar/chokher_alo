@@ -1,0 +1,12 @@
+{% extends 'dashboard/base.html' %}
+{% block intro %}<p>Everything that needs your attention, in one place.</p>{% endblock %}
+{% block content %}
+<div class="metric-grid">{% for label, count, url in metrics %}<a class="metric" href="{{ url }}"><span>{{ label }}</span><strong>{{ count }}</strong><small>View details</small></a>{% endfor %}</div>
+{% include 'dashboard/analytics.html' %}
+<div class="section-caption"><h2>Today's workspace</h2><span class="muted">Paid orders placed today: ₹{{ paid_today|floatformat:2 }}</span></div>
+<div class="two-column">
+<section class="panel"><div class="panel-heading"><h2>Prescription queue</h2><a href="{% url 'dashboard:prescriptions' %}">View all</a></div>{% for prescription in pending_prescriptions %}<a class="queue-item" href="{% url 'dashboard:prescription' prescription.pk %}"><div><strong>Prescription #{{ prescription.pk }}</strong><span>{{ prescription.user.get_full_name|default:prescription.user }} · {{ prescription.created_at|date:'d M, H:i' }}</span></div><span class="badge {{ prescription.status }}">{{ prescription.get_status_display }}</span></a>{% empty %}<div class="empty">You're all caught up.<p>No prescriptions are waiting for review.</p></div>{% endfor %}</section>
+<section class="panel"><div class="panel-heading"><h2>Recent orders</h2><a href="{% url 'dashboard:orders' %}">View all</a></div>{% for order in recent_orders %}<a class="queue-item" href="{% url 'dashboard:order' order.order_number %}"><div><strong>{{ order.order_number }}</strong><span>{{ order.user.get_full_name|default:order.user }} · ₹{{ order.grand_total_including_gst }}</span></div><span class="badge {{ order.status }}">{{ order.get_status_display }}</span></a>{% empty %}<div class="empty">No orders yet.<p>New customer orders will appear here.</p></div>{% endfor %}</section>
+</div>
+<div class="quick-links"><a href="{% url 'dashboard:create' 'products' %}">Add a product</a><a href="{% url 'dashboard:records' 'variants' %}">Update stock</a><a href="{% url 'dashboard:records' 'delivery-areas' %}">Manage delivery areas</a></div>
+{% endblock %}

@@ -4,9 +4,12 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from apps.retail_orders.views import razorpay_webhook as retail_webhook
 from apps.wholesale_orders.views import razorpay_webhook as wholesale_webhook
+from apps.dashboard import views as dashboard_views
 
 
 urlpatterns = [
+    path("admin-dashboard", dashboard_views.overview, name="owner_dashboard"),
+    path("admin-dashboard/", include("apps.dashboard.urls")),
     path("admin/", admin.site.urls),
     path("backend/", include("config.api_urls")),
     # Keep pre-proxy provider callbacks working through the transition.

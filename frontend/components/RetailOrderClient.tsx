@@ -253,12 +253,41 @@ export default function RetailOrderClient({ orderNumber }: { orderNumber: string
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
 
   useEffect(() => {
-    getRetailOrder(orderNumber)
-      .then(setOrder)
-      .catch((e) => setMessage(e instanceof ApiError ? e.message : "Could not load order."))
-      .finally(() => setLoading(false));
+    let active = true;
+    let inFlight = false;
+    setLoading(true);
+    setOrder(null);
+    setMessage(null);
+    setTrackingError(null);
+    async function refresh(initial = false) {
+      if (inFlight || (!initial && document.hidden)) return;
+      inFlight = true;
+      try {
+        const updated = await getRetailOrder(orderNumber);
+        if (active) { setOrder(updated); setTrackingError(null); }
+      } catch (error) {
+        if (active) {
+          const text = error instanceof ApiError ? error.message : "Could not refresh order tracking.";
+          if (initial) setMessage(text);
+          else setTrackingError(text);
+        }
+      } finally {
+        inFlight = false;
+        if (active) setLoading(false);
+      }
+    }
+    void refresh(true);
+    const timer = window.setInterval(() => void refresh(), 30_000);
+    const onVisible = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [orderNumber]);
 
   async function cancel() {
@@ -281,6 +310,12 @@ export default function RetailOrderClient({ orderNumber }: { orderNumber: string
     <div>
       <div className="order-detail-head"><div><div className="eyebrow">Order {order.order_number}</div><h2>{order.status_label}</h2><p>Placed {compactDate(order.created_at)} · {order.payment_method_label} · {order.payment_status_label}</p></div><span className={`status-pill ${order.status}`}>{order.status_label}</span></div>
       <div className="timeline-card">
+        <h3>Order tracking</h3>
+        <p className="muted">Updates automatically while this page is open.</p>
+        {trackingError && <p role="status">{trackingError} Tracking will retry automatically.</p>}
+        <div aria-live="polite">
+          {(order.tracking_history || []).map((event, index) => <div className="timeline-row" key={`${event.status}-${event.created_at}-${index}`}><span className={`timeline-dot ${event.status}`} /><div><strong>{event.label}</strong><p>{new Date(event.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p></div></div>)}
+        </div>
         {order.fulfillment_groups?.map((g) => <div className="timeline-row" key={g.id}><span className={`timeline-dot ${g.status}`}/><div><strong>{g.title}</strong><p>{g.status_label}{g.carrier_name ? ` · ${g.carrier_name}` : ""}{g.tracking_number ? ` · Tracking ${g.tracking_number}` : ""}</p></div></div>)}
       </div>
       <div className="order-items-card"><h3>Items</h3>{order.items.map((item) => <div className="order-line" key={item.id}><div><strong>{item.product_name}</strong><p>{item.variant_description || item.sku}{item.configuration_snapshot ? <PoweredOrderConfiguration item={item} /> : null}</p>{item.is_non_refundable && <span className="tag">Non-refundable</span>}</div><div><span>× {item.quantity}</span><strong>{money(item.line_total_including_gst)}</strong></div></div>)}</div>

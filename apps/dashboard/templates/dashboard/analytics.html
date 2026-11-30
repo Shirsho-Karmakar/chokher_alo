@@ -1,0 +1,34 @@
+<section class="analytics" aria-labelledby="analytics-title">
+  <div class="analytics-heading">
+    <div><h2 id="analytics-title">Store analytics</h2><p class="muted">Order and prescription breakdowns for the selected period.</p></div>
+    <form method="get" class="analytics-filter">
+      <div>{{ analytics_form.period.label_tag }}{{ analytics_form.period }}{{ analytics_form.period.errors }}</div>
+      <button type="submit" class="button secondary">Update charts</button>
+    </form>
+  </div>
+  {% if analytics %}
+    <div class="analytics-summary">
+      <span><strong>{{ analytics.period_label }}</strong> · Grouped by date placed or uploaded</span>
+      <span>Paid order value: <strong>₹{{ analytics.paid_total|floatformat:2 }}</strong></span>
+      <span>Customers who ordered: <strong>{{ analytics.customer_count }}</strong></span>
+    </div>
+    <p class="analytics-note">Status reflects each record's current state. Paid order value includes only orders currently marked paid. Payment methods count all orders, including unpaid or cancelled ones.</p>
+    <div class="analytics-grid">
+      {% for chart in analytics.charts %}
+        <section class="panel analytics-card" aria-labelledby="{{ chart.key }}-title">
+          <h3 id="{{ chart.key }}-title">{{ chart.title }}</h3>
+          <div class="pie-chart{% if not chart.total %} pie-empty{% endif %}" role="img" aria-label="{{ chart.description }}" {% if chart.total %}style="background: conic-gradient({{ chart.gradient }});"{% endif %}>
+            <div class="pie-center" aria-hidden="true"><strong>{{ chart.total }}</strong><span>{{ chart.noun }}</span></div>
+          </div>
+          {% if chart.total %}
+            <table class="chart-legend"><caption class="visually-hidden">{{ chart.title }} counts and percentages</caption>
+              <colgroup><col class="chart-category-column"><col class="chart-count-column"><col class="chart-share-column"></colgroup>
+              <thead class="visually-hidden"><tr><th scope="col">Category</th><th scope="col">Count</th><th scope="col">Share</th></tr></thead>
+              <tbody>{% for segment in chart.segments %}<tr><th scope="row"><span class="chart-swatch" style="background: {{ segment.color }};" aria-hidden="true"></span>{{ segment.label }}</th><td>{{ segment.count }}</td><td>{{ segment.percent }}%</td></tr>{% endfor %}</tbody>
+            </table>
+          {% else %}<p class="chart-empty-message">No {{ chart.noun }} in this period.</p>{% endif %}
+        </section>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>

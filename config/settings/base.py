@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.retail_cart.apps.RetailCartConfig",
     "apps.retail_orders.apps.RetailOrdersConfig",
     "apps.storefront.apps.StorefrontConfig",
+    "apps.dashboard.apps.DashboardConfig",
 ]
 
 

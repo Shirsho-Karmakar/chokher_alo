@@ -265,6 +265,7 @@ export type Serviceability = {
 };
 
 export type RetailOrderDetail = RetailOrderSummary & {
+  tracking_history: Array<{ status: string; label: string; created_at: string }>;
   can_customer_cancel: boolean;
   cancellation_block_reason: string | null;
   customer_notes: string | null;

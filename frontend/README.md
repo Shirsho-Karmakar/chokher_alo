@@ -21,6 +21,68 @@ Django injects the React Fast Refresh preamble and Vite modules. Its API mount i
 
 `vite preview` is not a production application server. This project uses a Django HTML entry rather than a standalone `index.html`; test the built application through Django.
 
+## Owner dashboard
+
+With the local Django server running, open `http://localhost:8000/admin-dashboard`.
+Sign in using the existing Django superuser credentials. If the local database
+has no owner account yet, create one with `python manage.py createsuperuser`
+from the repository root using the project's virtual environment. Never use
+browser-test credentials for an actual business account.
+
+The dashboard uses Django templates and validated forms, with its own stylesheet
+in `apps/dashboard/static/dashboard/`. It does not require Vite to render.
+Its pages, file previews and actions all require an active staff superuser and
+use the existing independent administrator session and CSRF cookies. Customer
+OTP login does not grant dashboard access. Responses are private, uncached and
+excluded from indexing.
+
+- Overview: active orders, prescriptions awaiting review, packed orders and low stock.
+  Includes pie charts for order status, payment methods and prescription review
+  status, with today/7-day/30-day/all-time filters, counts and percentages. Paid
+  order value and ordering-customer totals use the same period. Records are
+  grouped by when orders were placed or prescriptions uploaded; statuses show
+  their current state. Visitor/page-view traffic is not currently collected.
+- Prescriptions: protected upload preview, right/left eye entry, approval,
+  clarification or rejection, customer-visible messages and private owner notes.
+- Orders: processing, lens production where applicable, packing, dispatch with
+  carrier/tracking details, delivery, pickup readiness, store payment and collection.
+- Products: designs, variants, physical stock, images, prices and catalogue attributes.
+- Lenses: specifications, coatings, indices, supported powers and pricing rules.
+- Settings: store/pickup locations, delivery PIN codes and checkout policies.
+- Activity: recorded before/after values for dashboard edits. Order transitions
+  retain the existing actor, timestamps and notes in the order's history.
+
+Prescription reviews save both eyes and the review decision atomically. Stale
+review/management forms cannot overwrite newer changes. Existing order price
+and prescription snapshots remain unchanged. Quantity adjustments cannot go
+below active stock reservations. Archive records through their available
+status/active fields; the dashboard does not delete protected order data.
+Disable an existing default pickup location or active checkout policy before
+enabling a replacement, as required by the existing model constraints.
+
+The customer order page displays a dated tracking timeline. Dispatch appears
+as “Your order has left the shop.” Tracking refreshes every 30 seconds while
+the page is visible and when the customer returns to the tab. It exposes no
+operator identities or internal history notes. This is owner-updated tracking;
+it does not fetch courier events or send SMS messages.
+
+No database migration is needed for the dashboard: review audit entries use
+Django's existing admin log, and order changes use existing history tables.
+Tests use isolated databases and local test OTP delivery:
+
+```bash
+# Repository root
+.venv/bin/python manage.py test apps.dashboard apps.accounts.tests.test_session_isolation apps.storefront --settings=config.settings.test --noinput
+# frontend/
+npm run test:e2e -- dashboard.spec.ts
+```
+
+The focused backend checks and desktop/mobile dashboard journeys pass. The
+broader prescription/order/storefront suite was compared with an unchanged
+checkout of commit `18ad1a6`: its 29 existing failures/errors are unchanged
+(22 errors and 7 failures, primarily checkout fixtures using unsupported
+delivery states and older authentication-response expectations).
+
 ## Configuration
 
 | Variable | Owner | Purpose |

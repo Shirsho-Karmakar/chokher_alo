@@ -14,8 +14,9 @@ from django.utils.cache import patch_cache_control
 
 def uses_admin_session(request):
     path = request.path_info
-    return path == "/admin" or path.startswith((
+    return path in {"/admin", "/admin-dashboard"} or path.startswith((
         "/admin/",
+        "/admin-dashboard/",
         "/backend/retail/staff/",
         "/backend/api/wholesale/staff/",
     ))

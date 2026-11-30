@@ -232,6 +232,23 @@ def _serialize_order_detail(order):
 
     data.update(
         {
+            # Customer tracking deliberately excludes operator identities,
+            # internal notes and history metadata.
+            "tracking_history": [
+                {
+                    "status": history.new_status,
+                    "label": (
+                        "Your order has left the shop."
+                        if history.new_status == RetailOrder.Status.SHIPPED
+                        else "Collected from the shop"
+                        if history.new_status == RetailOrder.Status.DELIVERED
+                        and order.fulfillment_method == RetailOrder.FulfillmentMethod.STORE_PICKUP
+                        else history.get_new_status_display()
+                    ),
+                    "created_at": history.created_at.isoformat(),
+                }
+                for history in sorted(order.status_history.all(), key=lambda entry: (entry.created_at, entry.pk))
+            ],
             "billing_same_as_shipping": (
                 order.billing_same_as_shipping
             ),
@@ -404,6 +421,7 @@ def _load_order_detail_queryset():
         )
         .prefetch_related(
             "address_snapshots",
+            "status_history",
             "items",
             "fulfillment_groups",
             "fulfillment_groups__store_location",

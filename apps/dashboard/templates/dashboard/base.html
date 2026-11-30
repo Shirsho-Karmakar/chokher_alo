@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{{ title }} | Chokher Alo Owner</title><link rel="stylesheet" href="{% static 'dashboard/dashboard.css' %}"></head>
+<body><a class="skip" href="#content">Skip to content</a>
+<div class="dashboard-shell">
+  <aside class="sidebar">
+    <a class="brand" href="/admin-dashboard"><span class="brand-mark">CA</span><span>Chokher Alo<small>Business dashboard</small></span></a>
+    <div class="nav-label">WORKSPACE</div>
+    <nav aria-label="Dashboard">
+      <a href="/admin-dashboard" {% if active == 'overview' %}aria-current="page"{% endif %}>Overview</a>
+      <a href="{% url 'dashboard:prescriptions' %}" {% if active == 'prescriptions' %}aria-current="page"{% endif %}>Prescriptions</a>
+      <a href="{% url 'dashboard:orders' %}" {% if active == 'orders' %}aria-current="page"{% endif %}>Orders & fulfillment</a>
+      <a href="{% url 'dashboard:section' 'catalog' %}" {% if active == 'catalog' %}aria-current="page"{% endif %}>Products & stock</a>
+      <a href="{% url 'dashboard:section' 'lenses' %}" {% if active == 'lenses' %}aria-current="page"{% endif %}>Lenses & pricing</a>
+      <a href="{% url 'dashboard:section' 'settings' %}" {% if active == 'settings' %}aria-current="page"{% endif %}>Store settings</a>
+      <a href="{% url 'dashboard:activity' %}" {% if active == 'activity' %}aria-current="page"{% endif %}>Activity history</a>
+    </nav>
+    <div class="sidebar-foot"><span class="owner-tag">SUPERUSER ACCESS</span><p>Signed in as <strong>{{ request.user.username }}</strong></p><a href="/admin/">Advanced Django admin</a></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span>Owner workspace <span class="muted">/ {{ title }}</span></span><div class="top-actions"><a href="/" target="_blank" rel="noopener">View storefront</a><form method="post" action="/admin/logout/">{% csrf_token %}<button class="text-button" type="submit">Log out</button></form></div></header>
+    <main id="content"><div class="page-heading"><div class="eyebrow">CHOKHER ALO · OPERATIONS</div><h1>{{ title }}</h1>{% block intro %}{% endblock %}</div>
+    {% for message in messages %}<div role="status" class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+    </main>
+  </div>
+</div></body></html>
