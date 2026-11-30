@@ -1,6 +1,5 @@
-"use client";
 
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, getWholesaleCatalogue, setWholesaleCartItem } from "@/lib/api";
 import type { WholesaleVariant } from "@/lib/api-types";
@@ -49,7 +48,7 @@ export default function WholesaleCatalogueClient() {
             Choose an exact power. Every sealed box contains 50 lenses of that same power.
           </p>
         </div>
-        <Link href="/wholesale/cart" className="btn ghost">View trade cart</Link>
+        <Link to="/wholesale/cart" className="btn ghost">View trade cart</Link>
       </div>
 
       <div className="shop-toolbar" style={{ marginBottom: 24 }}>
@@ -157,7 +156,7 @@ function WholesaleVariantCard({ variant }: { variant: WholesaleVariant }) {
       {feedback && (
         <div className="form-message" style={{ marginTop: 12 }}>
           {feedback}
-          {added && <div style={{ marginTop: 10 }}><Link href="/wholesale/cart" className="text-button">View trade cart →</Link></div>}
+          {added && <div style={{ marginTop: 10 }}><Link to="/wholesale/cart" className="text-button">View trade cart →</Link></div>}
         </div>
       )}
     </article>

@@ -1,7 +1,8 @@
-"use client";
+import { useSession } from "./SessionProvider";
+import AnnouncementRotator from "./AnnouncementRotator";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
+import { usePathname } from "@/lib/navigation";
 import { useEffect, useState } from "react";
 
 import {
@@ -9,17 +10,18 @@ import {
   MenuIcon,
   SearchIcon,
   UserIcon,
-  CloseIcon
+  CloseIcon,
+  HeartIcon
 } from "./Icons";
 
 import {
   getCart,
-  getSession,
   getWholesaleCart,
   logoutSession
 } from "@/lib/api";
 
 import { CART_UPDATED_EVENT } from "@/lib/client-events";
+import { customerName } from "@/lib/customer-name";
 
 const anonymousRetailNav = [
   ["Eyeglasses", "/shop?offer_type=frame_only"],
@@ -44,25 +46,25 @@ const wholesaleNav = [
 ] as const;
 
 export default function Header() {
+  const navigate = useNavigate();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [mode, setMode] = useState<"retail" | "wholesale" | null>(null);
+  const { session } = useSession();
+  const authenticated = session?.authenticated === true;
+  const mode = session?.account_mode;
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
 
   const wholesaleMode = authenticated && mode === "wholesale";
+  const retailGreeting = authenticated && !wholesaleMode ? `Welcome, ${customerName(session?.user ?? null)}` : null;
 
   useEffect(() => {
     let active = true;
 
     async function refresh() {
       try {
-        const session = await getSession();
-        if (!active) return;
-
-        setAuthenticated(session.authenticated);
-        setMode(session.account_mode);
+        if (!active || !session) { if (active) setCartCount(0); return; }
 
         if (!session.authenticated) {
           setCartCount(0);
@@ -101,8 +103,6 @@ export default function Header() {
         }
       } catch {
         if (active) {
-          setAuthenticated(false);
-          setMode(null);
           setCartCount(0);
         }
       }
@@ -117,7 +117,7 @@ export default function Header() {
       window.removeEventListener(CART_UPDATED_EVENT, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [pathname]);
+  }, [pathname, session]);
 
   useEffect(() => {
     if (!open) return;
@@ -138,11 +138,16 @@ export default function Header() {
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true);
+    setSignOutError(false);
     try {
       await logoutSession();
-    } finally {
-      window.location.href = wholesaleMode ? "/wholesale/login" : "/";
+      navigate(wholesaleMode ? "/wholesale/login" : "/");
+    } catch {
+      setSignOutError(true);
+      setSigningOut(false);
+      return;
     }
+    setSigningOut(false);
   }
 
   const navItems = wholesaleMode
@@ -163,26 +168,23 @@ export default function Header() {
 
   return (
     <>
-      <div className="announcement">
-        {wholesaleMode
-          ? "Wholesale stock lenses · 50 same-power lenses per sealed box · Trade pricing"
-          : "Now serving selected PIN codes across West Bengal · Upload a prescription only when you need powered lenses"}
-      </div>
+      <AnnouncementRotator wholesale={wholesaleMode} />
 
       <header className="header">
         <div className="header-main">
-          <Link href={logoHref} className="brand" aria-label="Chokher Alo home">
+          <Link to={logoHref} className="brand" aria-label="Chokher Alo home">
             <span className="brand-mark"><span /></span>
             <span className="brand-name">CHOKHER ALO</span>
           </Link>
 
           <nav className="nav" aria-label="Primary navigation">
             {navItems.map(([label, href]) => (
-              <Link key={label} href={href}>{label}</Link>
+              <Link key={label} to={href}>{label}</Link>
             ))}
           </nav>
 
           <div className="header-actions">
+            {signOutError && <span role="alert">Could not sign out. Please try again.</span>}
             <form className="search-compact" action={searchHref}>
               <SearchIcon size={17} />
               <input
@@ -192,34 +194,35 @@ export default function Header() {
               />
             </form>
 
-            <Link className="icon-button search-mobile" href={searchHref} aria-label="Search">
+            <Link className="icon-button search-mobile" to={searchHref} aria-label="Search">
               <SearchIcon />
             </Link>
 
             {!wholesaleMode && (
-              <Link className="icon-button heart-link" href="/wishlist" aria-label="Wishlist">
-                ♡
+              <Link className="icon-button heart-link" to="/wishlist" aria-label="Wishlist">
+                <HeartIcon />
               </Link>
             )}
 
             <Link
-              className={`icon-button ${authenticated ? "signed-in" : ""}`}
-              href={accountHref}
-              aria-label={wholesaleMode ? "Wholesale account" : "Account"}
+              className={`${retailGreeting ? "header-account-link" : "icon-button"} ${authenticated ? "signed-in" : ""}`}
+              to={accountHref}
+              aria-label={retailGreeting || (wholesaleMode ? "Wholesale account" : "Account")}
+              title={retailGreeting || undefined}
             >
-              <UserIcon />
+              {retailGreeting ? <span>{retailGreeting}</span> : <UserIcon />}
             </Link>
 
             <Link
               className="icon-button cart-icon"
-              href={cartHref}
+              to={cartHref}
               aria-label={wholesaleMode ? "Trade cart" : "Bag"}
             >
               <BagIcon />
               {cartCount > 0 && <span className="count-badge">{cartCount}</span>}
             </Link>
 
-            {authenticated && (
+            {wholesaleMode && (
               <button
                 className="btn ghost"
                 type="button"
@@ -275,27 +278,27 @@ export default function Header() {
 
             <div className="mobile-nav-links">
               {navItems.map(([label, href]) => (
-                <Link key={label} href={href} onClick={() => setOpen(false)}>
+                <Link key={label} to={href} onClick={() => setOpen(false)}>
                   {label}<span>→</span>
                 </Link>
               ))}
 
               {!wholesaleMode && (
-                <Link href="/wishlist" onClick={() => setOpen(false)}>
+                <Link to="/wishlist" onClick={() => setOpen(false)}>
                   Wishlist<span>→</span>
                 </Link>
               )}
 
-              <Link href={accountHref} onClick={() => setOpen(false)}>
+              <Link to={accountHref} onClick={() => setOpen(false)}>
                 {authenticated
                   ? wholesaleMode
                     ? "Trade account"
-                    : "My account"
-                  : "Sign in"}
+                    : retailGreeting
+                  : "Log in"}
                 <span>→</span>
               </Link>
 
-              {authenticated && (
+              {wholesaleMode && (
                 <button
                   className="btn ghost"
                   type="button"

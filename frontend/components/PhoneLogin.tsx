@@ -1,14 +1,34 @@
-"use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { ApiError, requestRetailOtp, requestWholesaleOtp, verifyRetailOtp, verifyWholesaleOtp } from "@/lib/api";
+import { ApiError, getPhoneLoginConfig, requestRetailOtp, requestWholesaleOtp, verifyRetailOtp, verifyWholesaleOtp } from "@/lib/api";
+import PhoneEmailLogin from "./PhoneEmailLogin";
+import type { RetailAuthAction } from "@/lib/api";
 
 function safeNext(value: string | null, fallback: string) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/backend")) return fallback;
   return value;
 }
 
-export default function PhoneLogin({ wholesale = false }: { wholesale?: boolean }) {
+export default function PhoneLogin({ wholesale = false, authAction = "login" }: { wholesale?: boolean; authAction?: RetailAuthAction }) {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    getPhoneLoginConfig().then(result => {
+      if (active) setEnabled(result.phone_email_enabled);
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [retry]);
+  if (error) return <div role="alert" className="form-message">Sign in could not load. <button type="button" className="text-button" onClick={() => setRetry(value => value + 1)}>Try again</button></div>;
+  if (enabled === null) return <p role="status" className="helper">Loading sign in…</p>;
+  return enabled ? <PhoneEmailLogin wholesale={wholesale} authAction={authAction}/> : <LegacyPhoneLogin wholesale={wholesale} authAction={authAction}/>;
+}
+
+function LegacyPhoneLogin({ wholesale, authAction }: { wholesale: boolean; authAction: RetailAuthAction }) {
+  const needsName = !wholesale && authAction === "signup";
+  const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -25,7 +45,7 @@ export default function PhoneLogin({ wholesale = false }: { wholesale?: boolean 
   async function sendOtp() {
     const result = wholesale
       ? await requestWholesaleOtp(phone)
-      : await requestRetailOtp(phone);
+      : await requestRetailOtp(phone, authAction);
 
     setChallenge(result.challenge_id);
     setCode("");
@@ -42,13 +62,17 @@ export default function PhoneLogin({ wholesale = false }: { wholesale?: boolean 
       );
     } else {
       setMessage(
-        `OTP sent. It expires in ${expiryMinutes} minutes.`
+        `OTP sent${result.delivery_channel === "whatsapp" ? " on WhatsApp" : ""}. It expires in ${expiryMinutes} minutes.`
       );
     }
   }
 
   async function requestOtp(e: FormEvent) {
     e.preventDefault();
+    if (needsName && (!name.trim() || Array.from(name.trim()).length > 150)) {
+      setMessage("Enter your full name (up to 150 characters).");
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -80,7 +104,7 @@ export default function PhoneLogin({ wholesale = false }: { wholesale?: boolean 
     setMessage(null);
     try {
       if (wholesale) await verifyWholesaleOtp(challenge, code);
-      else await verifyRetailOtp(challenge, code);
+      else await verifyRetailOtp(challenge, code, name.trim(), authAction);
       const next = new URLSearchParams(window.location.search).get("next");
       window.location.href = safeNext(next, wholesale ? "/wholesale/dashboard" : "/account");
     } catch (error) {
@@ -98,8 +122,9 @@ export default function PhoneLogin({ wholesale = false }: { wholesale?: boolean 
   if (!challenge) {
     return (
       <form onSubmit={requestOtp}>
-        <div className="field"><label>Mobile number</label><input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" autoComplete="tel" inputMode="tel"/></div>
-        <div className="form-actions"><button className="btn primary block" disabled={busy || phone.trim().length < 10}>{busy ? "Sending…" : "Send OTP"}</button></div>
+        {needsName && <div className="field login-name"><label htmlFor="login-name">Full name</label><input id="login-name" name="full_name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" autoComplete="name"/></div>}
+        <div className="field"><label htmlFor="login-phone">Mobile number</label><input id="login-phone" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" autoComplete="tel" inputMode="tel"/></div>
+        <div className="form-actions"><button className="btn primary block" disabled={busy || phone.trim().length < 10 || (needsName && (!name.trim() || Array.from(name.trim()).length > 150))}>{busy ? "Sending…" : "Send OTP"}</button></div>
         {message && <div className="form-message">{message}</div>}
       </form>
     );

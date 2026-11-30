@@ -236,7 +236,7 @@ class LensCatalogueViewTests(TestCase):
             {"prescription_id": self.prescription.pk},
         )
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 401)
 
     def test_approved_prescription_returns_compatible_lens(self):
         self.client.force_login(self.user)

@@ -1,4 +1,3 @@
-"use client";
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, getWholesaleProfile, updateWholesaleProfile } from "@/lib/api";
 import type { WholesaleProfile } from "@/lib/api-types";

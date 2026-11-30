@@ -55,6 +55,13 @@ class User(AbstractUser):
         return self.email or self.phone_number or self.username
 
 
+class PhoneEmailVerificationReceipt(models.Model):
+    """Remember consumed verification results without storing their bearer URLs."""
+
+    result_digest = models.CharField(max_length=64, primary_key=True, editable=False)
+    consumed_at = models.DateTimeField(auto_now_add=True)
+
+
 class PhoneOTPChallenge(models.Model):
     class Purpose(models.TextChoices):
         RETAIL_LOGIN = "retail_login", "Retail login"

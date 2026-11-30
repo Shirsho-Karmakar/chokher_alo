@@ -41,15 +41,17 @@ INSTALLED_APPS = [
     "apps.wholesale_orders.apps.WholesaleOrdersConfig",
     "apps.retail_cart.apps.RetailCartConfig",
     "apps.retail_orders.apps.RetailOrdersConfig",
+    "apps.storefront.apps.StorefrontConfig",
 ]
 
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "apps.accounts.session_middleware.IndependentSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
+    "apps.accounts.session_middleware.IndependentCsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.accounts.session_middleware.ApiAuthenticationMiddleware",
     "apps.accounts.middleware.AccountModeIsolationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -130,8 +132,17 @@ USE_I18N = True
 USE_TZ = True
 
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [
+    ("products", BASE_DIR / "frontend" / "public" / "products"),
+]
+if (BASE_DIR / "frontend" / "dist").is_dir():
+    STATICFILES_DIRS.append(("storefront", BASE_DIR / "frontend" / "dist"))
+
+STOREFRONT_VITE_DEV_SERVER = env("STOREFRONT_VITE_DEV_SERVER", default="").rstrip("/")
+STOREFRONT_DEMO_CATALOG = env.bool("STOREFRONT_DEMO_CATALOG", default=False)
+STOREFRONT_MANIFEST = BASE_DIR / "frontend" / "dist" / ".vite" / "manifest.json"
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -142,7 +153,20 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 WHOLESALE_LOGIN_URL = "/wholesale/login/"
 
+# Distinct cookies intentionally retire the old shared `sessionid` login.
+# Both cookies use / so staff APIs can use the admin identity independently.
+SESSION_COOKIE_NAME = "chokher_alo_customer_session"
+ADMIN_SESSION_COOKIE_NAME = "chokher_alo_admin_session"
+ADMIN_CSRF_COOKIE_NAME = "chokher_alo_admin_csrf"
+SESSION_COOKIE_AGE = env.int("DJANGO_SESSION_COOKIE_AGE", default=14 * 24 * 60 * 60)
+ADMIN_SESSION_COOKIE_AGE = env.int("DJANGO_ADMIN_SESSION_COOKIE_AGE", default=14 * 24 * 60 * 60)
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_SAVE_EVERY_REQUEST = True
+
 # Phone OTP authentication
+PHONE_EMAIL_CLIENT_ID = env("PHONE_EMAIL_CLIENT_ID", default="").strip()
+PHONE_EMAIL_TIMEOUT_SECONDS = env.int("PHONE_EMAIL_TIMEOUT_SECONDS", default=10)
+PHONE_EMAIL_LOGIN_TTL_SECONDS = 600
 PHONE_OTP_PROVIDER = env(
     "PHONE_OTP_PROVIDER",
     default=(
@@ -262,4 +286,12 @@ MSG91_TIMEOUT_SECONDS = env.int(
     "MSG91_TIMEOUT_SECONDS",
     default=10,
 )
+
+# Optional Meta WhatsApp authentication-template delivery. Keep secrets server-side.
+WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", default="")
+WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="")
+WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", default="v27.0")
+WHATSAPP_OTP_TEMPLATE_NAME = env("WHATSAPP_OTP_TEMPLATE_NAME", default="")
+WHATSAPP_TEMPLATE_LANGUAGE = env("WHATSAPP_TEMPLATE_LANGUAGE", default="en_US")
+WHATSAPP_TIMEOUT_SECONDS = env.int("WHATSAPP_TIMEOUT_SECONDS", default=10)
 

@@ -1,6 +1,5 @@
-"use client";
 
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ApiError, cancelRetailOrder, getRetailOrder } from "@/lib/api";
 import type { RetailOrderDetail } from "@/lib/api-types";
@@ -312,7 +311,7 @@ export default function RetailOrderClient({ orderNumber }: { orderNumber: string
         </a>
 
 
-      <Link href="/account/orders" className="text-button">← Back to orders</Link>
+      <Link to="/account/orders" className="text-button">← Back to orders</Link>
     </aside>
   </div>;
 }

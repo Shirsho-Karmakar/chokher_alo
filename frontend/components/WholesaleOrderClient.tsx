@@ -1,6 +1,5 @@
-"use client";
 
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, cancelWholesaleOrder, getWholesaleOrder } from "@/lib/api";
 import type { WholesaleOrderDetail } from "@/lib/api-types";
@@ -327,7 +326,7 @@ export default function WholesaleOrderClient({ orderNumber }: { orderNumber: str
 
         {message && <div className="form-message">{message}</div>}
 
-        <Link className="text-button" href="/wholesale/orders">
+        <Link className="text-button" to="/wholesale/orders">
           Back to orders
         </Link>
       </aside>

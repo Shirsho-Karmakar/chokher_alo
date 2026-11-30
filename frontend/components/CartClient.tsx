@@ -1,7 +1,6 @@
-"use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { ApiError, getCart, getProduct, publicCatalogueImageUrl, removeCartItem, updateCartQuantity } from "@/lib/api";
 import type { Cart } from "@/lib/api-types";
 import { demoProducts } from "@/lib/demo-products";
@@ -73,7 +72,7 @@ export default function CartClient() {
       <div className="empty-state">
         {message || "Your bag is unavailable."}
         <div className="form-actions" style={{ justifyContent: "center" }}>
-          <Link className="btn primary" href={authRequired ? "/login?next=/cart" : "/shop"}>{authRequired ? "Sign in" : "Continue shopping"}</Link>
+          <Link className="btn primary" to={authRequired ? "/login?next=/cart" : "/shop"}>{authRequired ? "Sign in" : "Continue shopping"}</Link>
         </div>
       </div>
     );
@@ -85,7 +84,7 @@ export default function CartClient() {
         {cart.items.length === 0 ? (
           <div className="empty-state">
             Your bag is empty.
-            <div className="form-actions" style={{ justifyContent: "center" }}><Link className="btn primary" href="/shop">Shop eyewear</Link></div>
+            <div className="form-actions" style={{ justifyContent: "center" }}><Link className="btn primary" to="/shop">Shop eyewear</Link></div>
           </div>
         ) : (
           <div className="cart-items">
@@ -119,7 +118,7 @@ export default function CartClient() {
           </div>
         )}
         {message && <div className="form-message">{message}</div>}
-        {cart.items.length > 0 && <div className="cart-continue"><Link className="text-link" href="/shop">← Continue shopping</Link></div>}
+        {cart.items.length > 0 && <div className="cart-continue"><Link className="text-link" to="/shop">← Continue shopping</Link></div>}
       </div>
       <aside className="summary-card">
         <h3>Order summary</h3>
@@ -127,7 +126,7 @@ export default function CartClient() {
         <div className="summary-row"><span>Delivery</span><span>Calculated at checkout</span></div>
         <div className="summary-row total"><span>Total</span><span>{money(cart.totals.subtotal_including_gst)}</span></div>
         {cart.validation.issues.length > 0 && <div className="issue-list">{cart.validation.issues.map((issue, i) => <div className="issue" key={`${issue.code}-${i}`}>{issue.message}</div>)}</div>}
-        <div style={{ marginTop: 18 }}><Link className="btn primary block" aria-disabled={!cart.validation.checkout_ready || cart.items.length === 0} href={cart.validation.checkout_ready && cart.items.length ? "/checkout" : "#"}>Proceed to checkout</Link></div>
+        <div style={{ marginTop: 18 }}><Link className="btn primary block" aria-disabled={!cart.validation.checkout_ready || cart.items.length === 0} to={cart.validation.checkout_ready && cart.items.length ? "/checkout" : "#"}>Proceed to checkout</Link></div>
         <p className="helper">Custom prescription eyewear is non-refundable. Please review your prescription and lens configuration carefully before checkout.</p>
       </aside>
     </div>

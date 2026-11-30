@@ -1,27 +1,10 @@
 # Chokher Alo
 
-Full-stack eyewear commerce platform: Django backend + Next.js storefront.
+Eyewear commerce platform using Django, React, TypeScript, and Vite. Django handles public-page HTML, metadata, authentication, catalogue, prescriptions, retail/wholesale orders, payments, and administration.
 
-## Launch scope
+## Local setup
 
-- English only
-- retail delivery to configured serviceable PIN codes in West Bengal
-- eyeglasses, sunglasses and prescription lenses
-- phone OTP authentication
-- Razorpay and Cash on Delivery
-- prescription upload/review/compatibility journey
-- separate wholesale workspace
-
-## Structure
-
-```text
-apps/        Django applications
-config/      Django project settings/URLs
-frontend/    Next.js + TypeScript storefront
-manage.py
-```
-
-## Backend setup
+Requirements: Python with the packages in `requirements.txt`, PostgreSQL, and Node.js 22.12+.
 
 ```bash
 cp .env.example .env
@@ -32,21 +15,119 @@ python manage.py migrate
 python manage.py runserver 8000
 ```
 
-PostgreSQL settings, OTP provider and Razorpay values are configured through `.env`.
+Configure database/provider values in `.env`. For development, set `STOREFRONT_VITE_DEV_SERVER=http://localhost:5173`.
 
-## Frontend setup
-
-In another terminal:
+In a second terminal:
 
 ```bash
 cd frontend
-cp .env.example .env.local
-npm install
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open **http://localhost:8000**, not the Vite server. Django serves HTML and APIs; Vite serves frontend development assets. Admin is at `/admin/` and APIs are under `/backend/`.
 
-Read `LAUNCH_CHECKLIST.md` first, then `frontend/README.md` and `frontend/BACKEND_INTEGRATION.md` for the frontend/API details.
+Customer and admin logins are independent, including when both are open in the
+same browser. They use separate session and CSRF cookies; the retail and
+wholesale staff APIs use the admin session. Signing out of one leaves the other
+logged in. Both session lifetimes default to 14 days and renew on successful
+requests that use the session. Set `DJANGO_SESSION_COOKIE_AGE` and
+`DJANGO_ADMIN_SESSION_COOKIE_AGE` (seconds) to configure them independently.
+There is no background keepalive, so a genuinely idle session can still expire.
+Cookies persist across browser restarts and keep the production HTTPS/HttpOnly
+session-cookie protections.
+Staff API POSTs must send the `chokher_alo_admin_csrf` cookie value in their
+`X-CSRFToken` header; customer POSTs continue using `csrftoken`.
 
-After installing both backend and frontend dependencies, run `./scripts/verify-local.sh` before deployment.
+After updating from the old shared-session implementation, sign into the
+customer site and admin once each. The old `sessionid` cookie is deliberately
+ignored so a previously shared administrator login cannot become a customer
+login. No order or account records are removed.
+
+## Local sample preview with Razorpay test payments
+
+Use this profile to inspect the site with sample data and your existing Razorpay **test** keys from `.env`:
+
+```bash
+npm --prefix frontend run build
+.venv/bin/python manage.py migrate --settings=config.settings.preview
+.venv/bin/python manage.py seed_storefront_smoke --settings=config.settings.preview
+.venv/bin/python manage.py runserver 127.0.0.1:8000 --settings=config.settings.preview
+```
+
+Open `http://127.0.0.1:8000`. Retail login is `9876543211`; the development OTP is shown on screen. The delivery test PIN is `700001`. This profile has its own local sample database, separate from automated browser tests and the configured application database. Live Razorpay keys are not accepted.
+
+`config.settings.smoke` is the automated-test profile and intentionally disables online payment credentials. Use `config.settings.preview` when checking the real Razorpay test popup yourself.
+
+Retail and wholesale checkout load Razorpay before creating an online order.
+Blocked or stalled scripts show an error after at most 15 seconds. The popup
+opens without its opening animation and receives the customer's contact details.
+If it is dismissed, **Retry payment** reuses the pending order while that checkout
+page remains open; it checks the server's order status first. Payment details
+are still verified by Django before an order is marked paid. Browser site
+protections must permit Razorpay's external payment window to load.
+
+Storefront HTML responses use `Cross-Origin-Opener-Policy:
+same-origin-allow-popups` so Razorpay's Netbanking window can initialize and
+navigate to the bank page. This applies to every storefront entry document,
+including 404 pages, because client navigation retains the original document's
+policy. Admin, API and asset responses retain Django's default `same-origin`
+policy.
+
+## Phone.Email login
+
+Customer access has separate pages: `/signup` is labelled **Sign in** for new
+customers and collects their full name; `/login` is labelled **Log in** for
+registered customers and retains their saved name. Both pages link to each
+other and keep the original checkout/account destination. Account existence is
+checked only after phone verification. Registration rejects existing accounts;
+login never creates an unknown account.
+
+Set `PHONE_EMAIL_CLIENT_ID` in `.env` to your Phone.Email Client ID, then run
+`python manage.py migrate` and restart Django. Retail and wholesale login will
+use the Phone.Email widget. Test locally through `http://localhost:8000/login`
+or `/wholesale/login`; allow the hostname in your Phone.Email dashboard if
+domain restrictions are enabled. No frontend environment variable or secret
+API key is needed. The manual `config.settings.preview` profile also reads
+this setting; automated tests keep real SMS disabled.
+
+Django fetches the provider's verified identity over HTTPS and retains existing
+accounts, retail names, wholesale approval and independent admin sessions.
+Consumed verification URLs are recorded only as hashes to prevent replay. The
+widget runs in a same-origin frame so its global handlers are cleaned up when
+navigating. The legacy OTP UI remains available when the Client ID is empty.
+Starting a new Phone.Email sign-in ends the previous customer session and deletes
+the legacy `ph_email_jwt` cookie on this website. Logout also deletes that cookie.
+This does not clear cookies on Phone.Email's domain: its remembered-number
+confirmation may still complete verification without a new SMS. The supplied
+widget has no documented option or server-side evidence for requiring a fresh
+OTP on every login. Obtain a supported setting/integration from Phone.Email if
+that is a launch requirement; clearing website cookies alone cannot enforce it.
+Phone.Email covers login verification; order/stock-alert SMS delivery remains
+a separate provider setup. Test real SMS receipt yourself before launch.
+
+## Production build
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+python manage.py collectstatic --noinput
+```
+
+Use `config.settings.production`, HTTPS, an empty `STOREFRONT_VITE_DEV_SERVER`, and `STOREFRONT_DEMO_CATALOG=false`. Deploy Django and `frontend/dist/.vite/manifest.json` with matching assets. No Next.js or production Node server is required.
+
+Vercel configuration is in `vercel.json`; build from the repository root with the Django framework, not a frontend-only project. See [frontend/README.md](frontend/README.md) for the complete deployment contract.
+
+## Verification
+
+```bash
+./scripts/verify-local.sh
+cd frontend
+npm run test:e2e
+```
+
+Browser tests start their own Django server and isolated SQLite fixtures. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Chromium is installed outside the detected system path, or install Playwright Chromium with `npx playwright install chromium`.
+
+The existing backend suite has baseline failures unrelated to this migration. See [MIGRATION_PROGRESS.md](MIGRATION_PROGRESS.md). Run the full suite against a dedicated test database using `config.settings.test` and `TEST_DATABASE_URL`; never point tests at production data.
+
+Read [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md), [frontend/BACKEND_INTEGRATION.md](frontend/BACKEND_INTEGRATION.md), and [MIGRATION_PLAN_DJANGO_REACT_VITE.md](MIGRATION_PLAN_DJANGO_REACT_VITE.md) for business launch requirements and migration details.

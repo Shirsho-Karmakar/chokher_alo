@@ -13,6 +13,14 @@ class PublicPhoneLoginNotAllowed(Exception):
     """Raised when an account cannot use a public OTP login endpoint."""
 
 
+class PhoneAccountAlreadyExists(PublicPhoneLoginNotAllowed):
+    pass
+
+
+class PhoneAccountNotFound(PublicPhoneLoginNotAllowed):
+    pass
+
+
 def _validate_public_login_user(user) -> None:
     if not user.is_active:
         raise PublicPhoneLoginNotAllowed(
@@ -34,7 +42,7 @@ def _mark_phone_verified(user) -> None:
 
 
 @transaction.atomic
-def get_or_create_phone_user(*, phone_number: str):
+def get_or_create_phone_user(*, phone_number: str, auth_action: str = "auto"):
     """
     Find or create the shared customer identity for a verified phone number.
 
@@ -52,8 +60,13 @@ def get_or_create_phone_user(*, phone_number: str):
 
     if user is not None:
         _validate_public_login_user(user)
+        if auth_action == "signup":
+            raise PhoneAccountAlreadyExists("Already have an account? Log in.")
         _mark_phone_verified(user)
         return user, False
+
+    if auth_action == "login":
+        raise PhoneAccountNotFound("Not registered yet? Sign in.")
 
     base_username = f"phone_{normalized_phone.removeprefix('+')}"
 
@@ -83,6 +96,8 @@ def get_or_create_phone_user(*, phone_number: str):
 
             if user is not None:
                 _validate_public_login_user(user)
+                if auth_action == "signup":
+                    raise PhoneAccountAlreadyExists("Already have an account? Log in.")
                 _mark_phone_verified(user)
                 return user, False
 

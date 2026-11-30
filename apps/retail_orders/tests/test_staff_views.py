@@ -5,6 +5,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.accounts.tests.helpers import force_admin_login
 from apps.catalog.models import (
     Colour,
     ProductDesign,
@@ -35,7 +36,7 @@ User = get_user_model()
 
 class RetailStaffOrderAPIViewTests(TestCase):
     def setUp(self):
-        self.state = IndianState.values[0]
+        self.state = IndianState.WEST_BENGAL
 
         self.customer = User.objects.create_user(
             username="staff-api-customer",
@@ -184,10 +185,11 @@ class RetailStaffOrderAPIViewTests(TestCase):
             reverse("retail_orders:staff_order_list")
         )
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"]["code"], "authentication_required")
 
     def test_staff_order_list_requires_permission(self):
-        self.client.force_login(self.unprivileged_staff)
+        force_admin_login(self.client, self.unprivileged_staff)
 
         response = self.client.get(
             reverse("retail_orders:staff_order_list")
@@ -201,7 +203,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_staff_can_filter_and_search_orders(self):
         result = self.create_pickup_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         response = self.client.get(
             reverse("retail_orders:staff_order_list"),
@@ -223,7 +225,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_start_processing_endpoint_creates_audit(self):
         result = self.create_pickup_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         response = self.client.post(
             reverse(
@@ -251,7 +253,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_staff_detail_includes_available_actions(self):
         result = self.create_pickup_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         response = self.client.get(
             reverse(
@@ -274,7 +276,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_shipping_requires_tracking_fields(self):
         result = self.create_delivery_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         self.client.post(
             reverse(
@@ -311,7 +313,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_delivery_order_can_complete_through_api(self):
         result = self.create_delivery_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         self.client.post(
             reverse(
@@ -360,7 +362,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_pickup_payment_and_delivery_flow(self):
         result = self.create_pickup_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         self.client.post(
             reverse(
@@ -421,7 +423,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
             store_location=self.store,
         )
 
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         response = self.client.post(
             reverse(
@@ -446,7 +448,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_invalid_transition_returns_conflict(self):
         result = self.create_pickup_order()
-        self.client.force_login(self.staff)
+        force_admin_login(self.client, self.staff)
 
         response = self.client.post(
             reverse(
@@ -465,7 +467,7 @@ class RetailStaffOrderAPIViewTests(TestCase):
 
     def test_superuser_can_access_staff_order_api(self):
         self.create_pickup_order()
-        self.client.force_login(self.superuser)
+        force_admin_login(self.client, self.superuser)
 
         response = self.client.get(
             reverse("retail_orders:staff_order_list")

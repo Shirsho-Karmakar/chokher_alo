@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from apps.accounts.models import PhoneOTPChallenge
 from apps.accounts.otp.providers.base import (
     BaseOTPProvider,
     OTPDeliveryResult,
@@ -72,6 +73,7 @@ class PhoneAuthenticationViewTests(TestCase):
             {
                 "challenge_id": challenge_id,
                 "code": code,
+                "full_name": "Test Customer",
             },
         )
 
@@ -82,6 +84,7 @@ class PhoneAuthenticationViewTests(TestCase):
         )
 
         self.assertTrue(user.phone_verified)
+        self.assertEqual(user.get_full_name(), "Test Customer")
         self.assertFalse(user.has_usable_password())
         self.assertFalse(
             WholesaleAccount.objects.filter(user=user).exists()
@@ -90,6 +93,97 @@ class PhoneAuthenticationViewTests(TestCase):
             str(user.pk),
             self.client.session["_auth_user_id"],
         )
+
+    def test_login_requires_existing_account_and_preserves_its_name(self):
+        user = User.objects.create_user(username="returning", phone_number="+919876543210", first_name="Original", last_name="Customer")
+        challenge_id, code = self.request_otp("accounts:phone_otp_request")
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": code, "auth_action": "login", "full_name": "Changed Name",
+        })
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.get_full_name(), "Original Customer")
+        self.assertFalse(response.json()["user_created"])
+
+    def test_login_does_not_create_an_unknown_account(self):
+        challenge_id, code = self.request_otp("accounts:phone_otp_request")
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": code, "auth_action": "login",
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"]["code"], "account_not_found")
+        self.assertFalse(User.objects.exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_signup_does_not_replace_an_existing_customer(self):
+        user = User.objects.create_user(username="returning", phone_number="+919876543210", first_name="Original")
+        challenge_id, code = self.request_otp("accounts:phone_otp_request")
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": code, "auth_action": "signup", "full_name": "Replacement",
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "account_exists")
+        user.refresh_from_db()
+        self.assertEqual(user.first_name, "Original")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_signup_creates_new_customer_with_name(self):
+        challenge_id, code = self.request_otp("accounts:phone_otp_request")
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": code, "auth_action": "signup", "full_name": "New Customer",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["user_created"])
+        self.assertEqual(User.objects.get().get_full_name(), "New Customer")
+
+    def test_retail_name_is_required_without_consuming_the_otp(self):
+        challenge_id, code = self.request_otp("accounts:phone_otp_request")
+        for name in (None, "", "   \t ", "A" * 151):
+            with self.subTest(name=name):
+                payload = {"challenge_id": challenge_id, "code": code}
+                if name is not None:
+                    payload["full_name"] = name
+                response = self.client.post(reverse("accounts:phone_otp_verify"), payload)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"]["code"], "invalid_name")
+                self.assertFalse(User.objects.filter(phone_number="+919876543210").exists())
+                self.assertNotIn("_auth_user_id", self.client.session)
+                self.assertIsNone(PhoneOTPChallenge.objects.get(pk=challenge_id).consumed_at)
+
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": code, "full_name": "  Ananya   Roy Chowdhury  ",
+        })
+        self.assertEqual(response.status_code, 200)
+        user = User.objects.get(phone_number="+919876543210")
+        self.assertEqual(user.first_name, "Ananya")
+        self.assertEqual(user.last_name, "Roy Chowdhury")
+        session_user = self.client.get(reverse("accounts:session")).json()["user"]
+        self.assertEqual(session_user["first_name"], "Ananya")
+        self.assertEqual(session_user["last_name"], "Roy Chowdhury")
+
+    def test_existing_name_changes_only_after_a_valid_otp(self):
+        user = User.objects.create_user(
+            username="named-customer", phone_number="+919876543210",
+            first_name="Original", last_name="Customer",
+        )
+        challenge_id, code = self.request_otp("accounts:phone_otp_request")
+        invalid_code = "000000" if code != "000000" else "111111"
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": invalid_code, "full_name": "অনন্যা",
+        })
+        self.assertEqual(response.status_code, 400)
+        user.refresh_from_db()
+        self.assertEqual(user.get_full_name(), "Original Customer")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        response = self.client.post(reverse("accounts:phone_otp_verify"), {
+            "challenge_id": challenge_id, "code": code, "full_name": "অনন্যা",
+        })
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.first_name, "অনন্যা")
+        self.assertEqual(user.last_name, "")
+        self.assertEqual(User.objects.filter(phone_number="+919876543210").count(), 1)
 
     def test_wholesale_otp_creates_reference_id(self):
         challenge_id, code = self.request_otp(
@@ -129,6 +223,7 @@ class PhoneAuthenticationViewTests(TestCase):
             {
                 "challenge_id": retail_id,
                 "code": retail_code,
+                "full_name": "Test Customer",
             },
         )
 
@@ -167,6 +262,7 @@ class PhoneAuthenticationViewTests(TestCase):
             {
                 "challenge_id": challenge_id,
                 "code": code,
+                "full_name": "Test Customer",
             },
         )
 
@@ -180,6 +276,7 @@ class PhoneAuthenticationViewTests(TestCase):
             {
                 "challenge_id": challenge_id,
                 "code": code,
+                "full_name": "Test Customer",
             },
         )
 
@@ -232,6 +329,7 @@ class PhoneAuthenticationViewTests(TestCase):
             {
                 "challenge_id": challenge_id,
                 "code": code,
+                "full_name": "Test Customer",
             },
         )
 

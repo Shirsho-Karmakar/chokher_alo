@@ -1,6 +1,5 @@
-"use client";
 
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ApiError, cancelStockAlert, getStockAlerts } from "@/lib/api";
 import type { ProductStockAlert } from "@/lib/api-types";
@@ -40,7 +39,7 @@ export default function StockAlertsClient() {
         <div className="stock-alert-list">
           {alerts.map((alert) => (
             <div className="stock-alert-row" key={alert.id}>
-              <div><Link className="stock-alert-sku" href={`/product/${encodeURIComponent(alert.sku)}`}>{alert.sku}</Link><span>{alert.channel_label} · {alert.destination} · added {compactDate(alert.created_at)}</span></div>
+              <div><Link className="stock-alert-sku" to={`/product/${encodeURIComponent(alert.sku)}`}>{alert.sku}</Link><span>{alert.channel_label} · {alert.destination} · added {compactDate(alert.created_at)}</span></div>
               <button type="button" className="text-button" disabled={busyId === alert.id} onClick={() => void cancel(alert.id)}>{busyId === alert.id ? "Cancelling…" : "Cancel alert"}</button>
             </div>
           ))}

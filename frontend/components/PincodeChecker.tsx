@@ -1,4 +1,3 @@
-"use client";
 
 import { FormEvent, useState } from "react";
 import { ApiError, checkServiceability } from "@/lib/api";

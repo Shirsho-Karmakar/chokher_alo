@@ -1,84 +1,77 @@
-# Chokher Alo Frontend
+# Chokher Alo frontend
 
-Production-oriented Next.js storefront for the Chokher Alo Django backend.
+React + TypeScript + React Router, built with Vite. Django supplies website documents, public HTML/metadata, sessions, and APIs.
 
-## Product direction
+## Development
 
-- English-only launch
-- delivery limited to serviceable PIN codes in West Bengal
-- frames and sunglasses presented as first-class categories
-- prescription-first path: upload → approval → compatible lenses → choose frame
-- frame-first path: choose frame → approved prescription → compatible lens → cart
-- Razorpay and Cash on Delivery for retail delivery
-- separate wholesale workspace and wholesale cart/checkout
-- no customer-owned-frame journey; the public cart endpoints for that legacy service are disabled for launch
+1. Install backend dependencies and configure a local PostgreSQL database.
+2. Set `STOREFRONT_VITE_DEV_SERVER=http://localhost:5173` in the root `.env`.
+3. Run Django at `http://localhost:8000`.
+4. Run `npm ci` and `npm run dev` in this directory.
+5. Open **http://localhost:8000**. The Vite URL supplies assets only.
 
-The 15 supplied frame photographs are included under `public/products/` and are used only by the optional preview catalogue. Real catalogue records and `ProductImage` rows remain the source of truth when demo mode is disabled.
+Django injects the React Fast Refresh preamble and Vite modules. Its API mount is `/backend/`. Cookies and CSRF requests remain on the Django origin. No CORS-based authentication change is needed.
 
-## Local development
+## Commands
 
-Start Django first at `http://127.0.0.1:8000`, then from `frontend/`:
+- `npm run dev`: Vite development assets.
+- `npm run build`: TypeScript checks and production assets/manifest in `dist/`.
+- `npm run typecheck`: TypeScript checks only.
+- `npm run test:e2e`: desktop/mobile Chromium checks against an automatically started isolated Django test server.
+
+`vite preview` is not a production application server. This project uses a Django HTML entry rather than a standalone `index.html`; test the built application through Django.
+
+## Configuration
+
+| Variable | Owner | Purpose |
+|---|---|---|
+| `STOREFRONT_VITE_DEV_SERVER` | Django | Development asset origin; empty in production |
+| `STOREFRONT_DEMO_CATALOG` | Django | Demo catalogue flag passed to React; false for real sales |
+| `VITE_API_PREFIX` | Frontend build | Defaults to `/backend`; keep aligned with the Django mount |
+| `VITE_DEMO_CATALOG` | Frontend build | Fallback only; Django document configuration takes precedence |
+
+No provider secrets belong in Vite variables. Existing `NEXT_PUBLIC_*` values are no longer read.
+
+## Rendering and routing
+
+All 19 customer/trade routes retain their paths. React routes are in `App.tsx`; page wrappers are in `pages/`. Django document routes are explicit in `apps/storefront/urls.py`.
+
+Home, shop, and product requests receive public content and metadata from Django using the same catalogue filtering/serialization as the API. Safe JSON supplies the first React render. React mounts over the Django fallback; it does not attempt to hydrate Django template markup.
+
+Client navigation updates titles/canonical/social metadata. Direct requests get metadata in the original response for share previews. Private/login pages use `noindex`; filtered catalogue pages use `noindex`, while unfiltered pagination has page-specific canonicals. Draft/missing products return 404. Demo mode disables document indexing.
+
+## Production and Vercel
+
+- Build/deploy from the repository root with the Django framework and `bash scripts/build-vercel.sh`.
+- Configure `DJANGO_SETTINGS_MODULE=config.settings.production`, database/hosts/origins/provider settings, and `STOREFRONT_VITE_DEV_SERVER=` in the hosting environment. Turn demo mode off.
+- The Vite build must finish before Django static collection, so `frontend/dist` is available in `STATICFILES_DIRS`.
+- Keep `frontend/dist/.vite/manifest.json` in the Django deployment. It maps the HTML document to the matching hashed scripts/styles.
+- Vercel's Django integration collects static files and serves them through its CDN. `vercel.json` preserves `/products/*` URLs by rewriting them to collected `/static/products/*` assets.
+- Route `/backend/*` to Django **without stripping the prefix**. Remove old Next rewrites or frontend SPA catch-all rules.
+- Django serves `/`, `/shop`, `/product/*`, account/trade documents, `/robots.txt`, `/sitemap.xml`, and Admin. Do not rewrite public product pages to a static HTML shell.
+- Other hosts must serve `/static/*` from collected files and map `/products/*` to collected `products/`; route document/API requests to Django.
+- Publish the manifest and its assets together. Retain previous hashed assets long enough for existing browser sessions.
+- Preserve private-response cache headers, session/CSRF cookies, original webhook bodies/signatures, and file responses.
+
+The deployment configuration is prepared locally, not verified against a live Vercel preview. Provider callbacks and private Blob/OIDC access must be checked there before cutover. The existing 10 MB prescription allowance exceeds Vercel Functions' 4.5 MB request limit; larger uploads need a separate direct-to-storage implementation. This migration leaves that existing upload policy unchanged.
+
+## Tests
+
+Browser tests use `config.settings.smoke`, a dedicated database in the OS temporary directory, development-only OTP delivery, and fixtures created by `seed_storefront_smoke`. That command refuses normal settings. No real SMS, email, or online payment is sent.
 
 ```bash
-cp .env.example .env.local
-npm install
-npm run dev
+npm run build
+../.venv/bin/python ../manage.py test apps.storefront --settings=config.settings.test --noinput
+npm run test:e2e
 ```
 
-Open `http://localhost:3000`.
+For PostgreSQL regression tests, use an isolated server/database with `config.settings.test` and `TEST_DATABASE_URL`. Known pre-migration failures and verification scope are in `../MIGRATION_PROGRESS.md`.
 
-`next.config.mjs` proxies `/backend/*` to Django so the browser can use Django session and CSRF cookies through one origin during local development.
 
-## Preview catalogue
+## Manual Razorpay test preview
 
-The included `.env.example` uses:
+For a built preview with sample products and the configured Razorpay test account, use `config.settings.preview` (see the root README). The automated `config.settings.smoke` profile intentionally blanks gateway credentials, so it cannot open a real Razorpay test checkout.
 
-```env
-NEXT_PUBLIC_DEMO_CATALOG=true
-```
+The payment-enabled preview uses a separate local sample database and accepts only `rzp_test_` credentials. The original checkout and payment gateway handlers are retained. It does not require a webhook secret merely to open the test popup; provider webhook delivery still needs its matching configured secret.
 
-This lets the design be reviewed before real product photography is added to Django. Demo items deliberately cannot be purchased.
-
-After real products and images are populated in Django Admin, use:
-
-```env
-NEXT_PUBLIC_DEMO_CATALOG=false
-```
-
-## Customer routes
-
-- `/` — home
-- `/shop` — searchable/filterable catalogue
-- `/product/[sku]` — product details and frame/powered-lens choice
-- `/prescription` — upload, review status and compatible lenses
-- `/wishlist` — locally saved shortlist
-- `/login` — retail phone OTP
-- `/cart` — retail cart
-- `/checkout` — West Bengal delivery + Razorpay/COD
-- `/account` — account and saved addresses
-- `/account/orders` — order history
-- `/account/orders/[orderNumber]` — order details/tracking/cancellation
-
-## Wholesale routes
-
-- `/wholesale/login`
-- `/wholesale/dashboard`
-- `/wholesale/catalogue`
-- `/wholesale/cart`
-- `/wholesale/profile`
-- `/wholesale/checkout`
-- `/wholesale/orders`
-- `/wholesale/orders/[orderNumber]`
-
-## Before launch
-
-1. Run Django migrations, including `retail_orders.0005_cod_support`.
-2. Create/activate a `RetailCheckoutPolicy` and configure COD as desired.
-3. Add active West Bengal rows to `ServiceablePincode`.
-4. Populate real catalogue products, inventory and `ProductImage` rows.
-5. Configure Razorpay test keys and test the full payment/webhook lifecycle.
-6. Configure real OTP/SMS and notification providers.
-7. Set production Django hosts/security settings and configure the final domain/reverse proxy.
-8. Turn `NEXT_PUBLIC_DEMO_CATALOG` off.
-
-See `BACKEND_INTEGRATION.md` for the exact API map added/used by this frontend and `../LAUNCH_CHECKLIST.md` for the step-by-step launch work that still requires your data/credentials.
+The announcement bar now continuously scrolls store details from left to right without hover pauses. Wishlist clicks animate the heart with a bounce/ring/spark effect. Reduced-motion preferences display the same details statically and disable the heart animation.

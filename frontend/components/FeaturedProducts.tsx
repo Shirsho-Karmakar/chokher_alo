@@ -1,4 +1,4 @@
-"use client";
+import { currentInitialData } from "@/lib/initial-data";
 
 import { useEffect, useState } from "react";
 import { getProducts } from "@/lib/api";
@@ -6,8 +6,9 @@ import type { ProductSummary } from "@/lib/api-types";
 import ProductCard from "./ProductCard";
 
 export default function FeaturedProducts() {
-  const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initial = currentInitialData().catalogue;
+  const [products, setProducts] = useState<ProductSummary[]>(initial?.products || []);
+  const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState("");
 
   useEffect(() => {

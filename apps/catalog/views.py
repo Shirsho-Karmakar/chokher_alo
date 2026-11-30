@@ -376,18 +376,27 @@ def catalogue_filters(request):
                     }
                     for value, label
                     in ProductOffer.OfferType.choices
+                    if value != ProductOffer.OfferType.LENS
                 ],
             },
         }
     )
 
 
-@require_GET
-def product_list(request):
+class CatalogueQueryError(Exception):
+    def __init__(self, *, code, message, status, **extra):
+        self.code = code
+        self.message = message
+        self.status = status
+        self.extra = extra
+        super().__init__(message)
+
+
+def catalogue_page(request):
     form = CatalogueFilterForm(request.GET)
 
     if not form.is_valid():
-        return _error_response(
+        raise CatalogueQueryError(
             code="invalid_filters",
             message="Correct the catalogue filters and try again.",
             status=400,
@@ -518,32 +527,40 @@ def product_list(request):
     try:
         page = paginator.page(page_number)
     except EmptyPage:
-        return _error_response(
+        raise CatalogueQueryError(
             code="page_not_found",
             message="The requested catalogue page does not exist.",
             status=404,
         )
 
-    return JsonResponse(
-        {
-            "ok": True,
-            "pagination": {
-                "page": page.number,
-                "page_size": page_size,
-                "total_pages": paginator.num_pages,
-                "total_items": paginator.count,
-                "has_next": page.has_next(),
-                "has_previous": page.has_previous(),
-            },
-            "products": [
-                _serialize_offer_summary(
-                    request,
-                    offer,
-                )
-                for offer in page.object_list
-            ],
-        }
-    )
+    return {
+        "ok": True,
+        "pagination": {
+            "page": page.number,
+            "page_size": page_size,
+            "total_pages": paginator.num_pages,
+            "total_items": paginator.count,
+            "has_next": page.has_next(),
+            "has_previous": page.has_previous(),
+        },
+        "products": [
+            _serialize_offer_summary(
+                request,
+                offer,
+            )
+            for offer in page.object_list
+        ],
+    }
+
+
+@require_GET
+def product_list(request):
+    try:
+        return JsonResponse(catalogue_page(request))
+    except CatalogueQueryError as exc:
+        return _error_response(
+            code=exc.code, message=exc.message, status=exc.status, **exc.extra
+        )
 
 
 @require_GET

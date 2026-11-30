@@ -325,7 +325,7 @@ class RetailCatalogueViewTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 401)
 
     def test_sms_stock_alert_is_created_idempotently(self):
         self.client.force_login(self.user)

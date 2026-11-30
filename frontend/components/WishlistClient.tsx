@@ -1,4 +1,3 @@
-"use client";
 
 import { useEffect, useState } from "react";
 import { getProduct } from "@/lib/api";
@@ -6,7 +5,7 @@ import type { ProductSummary } from "@/lib/api-types";
 import { demoProducts } from "@/lib/demo-products";
 import ProductCard from "./ProductCard";
 import { getWishlistSkus } from "./WishlistButton";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 
 export default function WishlistClient() {
   const [products, setProducts] = useState<ProductSummary[]>([]);
@@ -20,6 +19,6 @@ export default function WishlistClient() {
   }
   useEffect(() => { void load(); const listener = () => void load(); window.addEventListener("chokher-alo-wishlist", listener); return () => window.removeEventListener("chokher-alo-wishlist", listener); }, []);
   if (loading) return <div className="loading-grid">{Array.from({length:4}).map((_,i)=><div className="skeleton" key={i}/>)}</div>;
-  if (!products.length) return <div className="empty-state">Nothing saved yet.<div className="form-actions" style={{justifyContent:"center"}}><Link className="btn primary" href="/shop">Explore eyewear</Link></div></div>;
+  if (!products.length) return <div className="empty-state">Nothing saved yet.<div className="form-actions" style={{justifyContent:"center"}}><Link className="btn primary" to="/shop">Explore eyewear</Link></div></div>;
   return <div className="product-grid">{products.map((p) => <ProductCard key={p.sku} product={p}/>)}</div>;
 }

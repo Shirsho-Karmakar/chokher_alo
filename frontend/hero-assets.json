@@ -1,0 +1,19 @@
+{
+  "tool": "Built-in image_gen",
+  "use_case": "background-extraction",
+  "prompt": "Use case: background-extraction. Input image: edit target. Create a transparent PNG cutout for a website hero. Remove only the white background and floor shadows, including the background seen through clear lenses. Preserve the exact eyeglasses, color, shape, viewing angle, temples, branding and any attached tag. Keep the complete product with clean natural edges and transparent lens interiors. Center the cutout on a closely fitted landscape canvas with a little clear padding. No redesign, added objects or painted background.",
+  "assets": [
+    {
+      "source": "public/products/frame-03.png",
+      "output": "public/products/hero/frame-03-cutout.png"
+    },
+    {
+      "source": "public/products/frame-13.png",
+      "output": "public/products/hero/frame-13-cutout.png"
+    },
+    {
+      "source": "public/products/frame-14.png",
+      "output": "public/products/hero/frame-14-cutout.png"
+    }
+  ]
+}

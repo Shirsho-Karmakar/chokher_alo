@@ -9,8 +9,9 @@ import type {
   ProductSummary,
   RetailOrderSummary
 } from "./api-types";
+import { notifySessionChanged } from "./session-events";
 
-const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX || "/backend";
+const API_PREFIX = (import.meta.env.VITE_API_PREFIX || "/backend").replace(/\/$/, "");
 let csrfPromise: Promise<void> | null = null;
 
 export class ApiError extends Error {
@@ -98,7 +99,8 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
   );
   if (!contentType.includes("application/json")) {
     if (redirectedToLogin || response.status === 401) {
-      throw new ApiError("Sign in to continue.", "authentication_required", response.status || 401);
+      notifySessionChanged();
+      throw new ApiError("Sign in to continue.", "authentication_required", 401);
     }
 
     if (response.status === 403) {
@@ -117,6 +119,9 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
   const payload = (await response.json()) as T | ApiErrorPayload;
   if (!response.ok || (typeof payload === "object" && payload && "ok" in payload && payload.ok === false)) {
     const errorPayload = payload as ApiErrorPayload;
+    if (response.status === 401 || errorPayload.error?.code === "authentication_required") {
+      notifySessionChanged();
+    }
     throw new ApiError(
       errorPayload.error?.message || "Something went wrong.",
       errorPayload.error?.code || "api_error",
@@ -127,7 +132,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
   return payload as T;
 }
 
-export function postForm<T>(path: string, values: Record<string, string | number | boolean | Array<string | number> | null | undefined>) {
+export function postForm<T>(path: string, values: Record<string, string | number | boolean | Array<string | number> | null | undefined>, retryCsrf = true) {
   const form = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
     if (value === null || value === undefined || value === "") continue;
@@ -141,7 +146,7 @@ export function postForm<T>(path: string, values: Record<string, string | number
     method: "POST",
     body: form,
     headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" }
-  });
+  }, retryCsrf);
 }
 
 export function postMultipart<T>(path: string, form: FormData) {
@@ -169,39 +174,70 @@ export async function getProduct(sku: string) {
   return data.product;
 }
 
-export async function requestRetailOtp(phoneNumber: string) {
-  return postForm<{ ok: true; challenge_id: string; expires_in_seconds: number; resend_after_seconds: number; development_otp?: string }>(
+export type RetailAuthAction = "signup" | "login";
+
+export async function requestRetailOtp(phoneNumber: string, authAction?: RetailAuthAction) {
+  return postForm<{ ok: true; challenge_id: string; expires_in_seconds: number; resend_after_seconds: number; delivery_channel?: "sms" | "whatsapp"; development_otp?: string }>(
     "/auth/phone/request/",
-    { phone_number: phoneNumber }
+    { phone_number: phoneNumber, auth_action: authAction }
   );
 }
 
-export async function verifyRetailOtp(challengeId: string, code: string) {
-  return postForm<{ ok: true; user_created: boolean; phone_number: string; redirect_url: string }>(
-    "/auth/phone/verify/",
-    { challenge_id: challengeId, code }
+export function getPhoneLoginConfig() {
+  return request<{ ok: true; phone_email_enabled: boolean }>("/auth/phone/config/");
+}
+
+export async function startPhoneEmail(wholesale: boolean, authAction?: RetailAuthAction) {
+  const result = await postForm<{ ok: true; attempt_token: string; widget_url: string }>(
+    wholesale ? "/wholesale/auth/phone-email/start/" : "/auth/phone-email/start/", { auth_action: authAction },
   );
+  notifySessionChanged();
+  return result;
+}
+
+export async function verifyPhoneEmail(wholesale: boolean, attemptToken: string, userJsonUrl: string, fullName: string) {
+  const result = await postForm<{ ok: true; phone_number: string; redirect_url: string }>(
+    wholesale ? "/wholesale/auth/phone-email/verify/" : "/auth/phone-email/verify/",
+    { attempt_token: attemptToken, user_json_url: userJsonUrl, full_name: fullName },
+    // A provider result can only be consumed once, including when the verified
+    // account is forbidden. Don't replay this POST on an application-level 403.
+    false,
+  );
+  notifySessionChanged();
+  return result;
+}
+
+export async function verifyRetailOtp(challengeId: string, code: string, fullName: string, authAction?: RetailAuthAction) {
+  const result = await postForm<{ ok: true; user_created: boolean; phone_number: string; redirect_url: string }>(
+    "/auth/phone/verify/",
+    { challenge_id: challengeId, code, full_name: fullName, auth_action: authAction }
+  );
+  notifySessionChanged();
+  return result;
 }
 
 export async function requestWholesaleOtp(phoneNumber: string) {
-  return postForm<{ ok: true; challenge_id: string; expires_in_seconds: number; resend_after_seconds: number; development_otp?: string }>(
+  return postForm<{ ok: true; challenge_id: string; expires_in_seconds: number; resend_after_seconds: number; delivery_channel?: "sms" | "whatsapp"; development_otp?: string }>(
     "/wholesale/auth/phone/request/",
     { phone_number: phoneNumber }
   );
 }
 
 export async function verifyWholesaleOtp(challengeId: string, code: string) {
-  return postForm<{
+  const result = await postForm<{
     ok: true;
     user_created: boolean;
     phone_number: string;
     redirect_url: string;
     wholesale: { created: boolean; reference_id: string; status: string };
   }>("/wholesale/auth/phone/verify/", { challenge_id: challengeId, code });
+  notifySessionChanged();
+  return result;
 }
 
 export function prescriptionFileUrl(fileDownloadUrl: string, inline = false) {
-  const path = fileDownloadUrl.startsWith("/") ? fileDownloadUrl : `/${fileDownloadUrl}`;
+  let path = fileDownloadUrl.startsWith("/") ? fileDownloadUrl : `/${fileDownloadUrl}`;
+  if (path === API_PREFIX || path.startsWith(`${API_PREFIX}/`)) path = path.slice(API_PREFIX.length);
   const separator = path.includes("?") ? "&" : "?";
   return `${API_PREFIX}${path}${inline ? `${separator}inline=1` : ""}`;
 }
@@ -288,7 +324,9 @@ export async function getSession() {
 }
 
 export async function logoutSession() {
-  return postForm<{ ok: true }>("/auth/logout/", {});
+  const result = await postForm<{ ok: true }>("/auth/logout/", {});
+  notifySessionChanged("signed_out");
+  return result;
 }
 
 export async function checkServiceability(postalCode: string) {

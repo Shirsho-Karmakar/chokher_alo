@@ -1,7 +1,7 @@
-"use client";
+import { currentInitialData } from "@/lib/initial-data";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@/lib/navigation";
 import { ApiError, getCatalogueFilters, getProducts } from "@/lib/api";
 import type { CatalogueFilters, Pagination, ProductSummary } from "@/lib/api-types";
 import { demoEnabled, demoProducts } from "@/lib/demo-products";
@@ -51,12 +51,13 @@ function demoResults(query: URLSearchParams) {
 }
 
 export default function ShopClient() {
+  const initial = currentInitialData().catalogue;
   const router = useRouter();
   const params = useSearchParams();
   const [filters, setFilters] = useState<CatalogueFilters>(emptyFilters);
-  const [products, setProducts] = useState<ProductSummary[]>(demoEnabled ? demoProducts : []);
-  const [pagination, setPagination] = useState<Pagination>(demoEnabled ? {...emptyPagination, total_items: demoProducts.length} : emptyPagination);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<ProductSummary[]>(initial?.products || (demoEnabled ? demoProducts : []));
+  const [pagination, setPagination] = useState<Pagination>(initial?.pagination || (demoEnabled ? {...emptyPagination, total_items: demoProducts.length} : emptyPagination));
+  const [loading, setLoading] = useState(!initial);
   const [message, setMessage] = useState<string | null>(null);
   const [moreFilters, setMoreFilters] = useState(false);
   const [minPrice, setMinPrice] = useState(params.get("minimum_price") || "");
@@ -101,6 +102,8 @@ export default function ShopClient() {
         setProducts([]);
         setPagination(emptyPagination);
         setMessage(error instanceof ApiError ? error.message : "Could not load catalogue.");
+        const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+        if (robots) robots.content = "noindex,follow";
       }
     }).finally(() => {
       if (!cancelled) setLoading(false);

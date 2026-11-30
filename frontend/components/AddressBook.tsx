@@ -1,4 +1,3 @@
-"use client";
 
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, createAddress, getAddresses, removeAddress, updateAddress } from "@/lib/api";

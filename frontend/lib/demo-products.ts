@@ -1,3 +1,4 @@
+import { initialData } from "./initial-data";
 import type { ProductDetail, ProductSummary } from "./api-types";
 
 const demoNames = [
@@ -45,7 +46,7 @@ export const demoProducts: ProductSummary[] = demoNames.map((name, index) => ({
   supports_powered_lenses: true,
   primary_image: {
     id: index + 1,
-    url: `/products/frame-${String(index + 1).padStart(2, "0")}.jpg`,
+    url: `/products/frame-${String(index + 1).padStart(2, "0")}.png`,
     alt_text: `${name} optical frame`,
     is_primary: true,
     display_order: 0
@@ -85,4 +86,4 @@ export function demoProductDetail(sku: string): ProductDetail | null {
   };
 }
 
-export const demoEnabled = process.env.NEXT_PUBLIC_DEMO_CATALOG !== "false";
+export const demoEnabled = initialData().demoEnabled ?? (import.meta.env.VITE_DEMO_CATALOG === "true");

@@ -1,7 +1,6 @@
-"use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { ApiError, getCompatibleLenses, getPrescriptions, prescriptionFileUrl, removePrescription, uploadPrescription } from "@/lib/api";
 import type { Lens, Prescription } from "@/lib/api-types";
 import { money, compactDate } from "@/lib/format";
@@ -112,7 +111,7 @@ export default function PrescriptionHub() {
       <div className="eyebrow">Your optical profile</div>
       <h2>Sign in before uploading</h2>
       <p>Prescriptions contain personal optical information, so they are kept inside your secure customer account. Phone OTP is the quickest way to continue.</p>
-      <Link className="btn primary" href="/login?next=/prescription">Sign in with phone</Link>
+      <Link className="btn primary" to="/login?next=/prescription">Sign in with phone</Link>
       <div className="prescription-flow-mini"><span>1</span> Upload prescription <span>2</span> Approval <span>3</span> Compatible lenses</div>
     </div>
   ) : (
@@ -159,7 +158,7 @@ export default function PrescriptionHub() {
       <div>
         <div className="section-heading" style={{ marginBottom: 18 }}><div><h2 style={{ fontSize: 38 }}>Your prescriptions</h2><p>Approved prescriptions unlock compatible-lens matching.</p></div></div>
         {loading ? <div className="skeleton" style={{ minHeight: 220 }} /> : authRequired ? (
-          <div className="empty-state">Sign in to see saved prescriptions.<div className="form-actions" style={{ justifyContent: "center" }}><Link className="btn primary" href="/login?next=/prescription">Sign in</Link></div></div>
+          <div className="empty-state">Sign in to see saved prescriptions.<div className="form-actions" style={{ justifyContent: "center" }}><Link className="btn primary" to="/login?next=/prescription">Sign in</Link></div></div>
         ) : prescriptions.length === 0 ? <div className="empty-state">No prescriptions yet. Upload your first prescription to begin.</div> : (
           <div className="prescription-list">
             {prescriptions.map((prescription) => (
@@ -217,7 +216,7 @@ export default function PrescriptionHub() {
                 <h4>{lens.name}</h4>
                 <p>{lens.vision_type.name} · Index {lens.refractive_index.display_name || lens.refractive_index.value}<br />{lens.coatings.length ? `Coatings: ${lens.coatings.map((coating) => coating.name).join(", ")}` : "No optional coatings listed"}</p>
                 <strong>{lens.price_visible ? `From ${money(lens.base_price_including_gst)}` : lens.status_label}</strong>
-                <Link className="text-link lens-frame-link" href={`/shop?offer_type=frame_only&prescription_id=${activePrescription}&lens_id=${lens.lens_id}`}>Choose a frame →</Link>
+                <Link className="text-link lens-frame-link" to={`/shop?offer_type=frame_only&prescription_id=${activePrescription}&lens_id=${lens.lens_id}`}>Choose a frame →</Link>
               </div>)}
             </div>
           </div>

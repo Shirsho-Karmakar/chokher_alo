@@ -41,6 +41,10 @@ def public_product_offers():
                 ProductDesign.Status.COMING_SOON,
             ],
         )
+        # Prescription lenses are selected through the lens configuration flow,
+        # rather than displayed as standalone products in the retail shop.
+        .exclude(offer_type=ProductOffer.OfferType.LENS)
+        .exclude(variant__design__kind=ProductDesign.Kind.LENS)
         .exclude(
             status__in=[
                 ProductOffer.Status.DRAFT,

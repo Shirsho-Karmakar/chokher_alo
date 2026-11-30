@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.accounts.tests.helpers import force_admin_login, force_customer_login
 from apps.retail_orders.razorpay_gateway import (
     amount_to_subunits,
 )
@@ -170,7 +171,7 @@ class WholesaleOrderViewTests(TestCase):
         self,
     ):
         cart = self.create_ready_cart()
-        self.client.force_login(self.user)
+        force_customer_login(self.client, self.user, mode="wholesale")
 
         response = self.client.post(
             reverse(
@@ -230,7 +231,7 @@ class WholesaleOrderViewTests(TestCase):
             prescription=other_prescription,
         )
 
-        self.client.force_login(self.user)
+        force_customer_login(self.client, self.user, mode="wholesale")
 
         list_response = self.client.get(
             reverse("wholesale_orders:order_list")
@@ -267,9 +268,10 @@ class WholesaleOrderViewTests(TestCase):
         self.assertEqual(own_detail.status_code, 200)
         self.assertEqual(other_detail.status_code, 404)
 
-    def test_customer_can_cancel_pending_checkout(self):
+    def test_customer_cancellation_remains_disabled(self):
         result = self.create_checkout()
-        self.client.force_login(self.user)
+        force_customer_login(self.client, self.user, mode="wholesale")
+        original_statuses = (result.order.status, result.payment_attempt.status, result.order.source_cart.status)
 
         response = self.client.post(
             reverse(
@@ -283,27 +285,21 @@ class WholesaleOrderViewTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["error"]["code"], "cancellation_disabled")
 
         result.order.refresh_from_db()
         result.payment_attempt.refresh_from_db()
         result.order.source_cart.refresh_from_db()
 
         self.assertEqual(
-            result.order.status,
-            WholesaleOrder.Status.CANCELLED,
-        )
-        self.assertEqual(
-            result.payment_attempt.status,
-            WholesalePaymentAttempt.Status.CANCELLED,
-        )
-        self.assertEqual(
-            result.order.source_cart.status,
-            WholesaleCart.Status.OPEN,
+            (result.order.status, result.payment_attempt.status, result.order.source_cart.status),
+            original_statuses,
         )
 
     def test_non_staff_cannot_access_staff_orders(self):
-        self.client.force_login(self.user)
+        # An existing admin session must lose privileges if staff status is revoked.
+        force_admin_login(self.client, self.user)
 
         response = self.client.get(
             reverse(
@@ -320,7 +316,7 @@ class WholesaleOrderViewTests(TestCase):
     def test_staff_can_confirm_bank_transfer(self):
         result = self.create_checkout()
         operator = self.create_operator()
-        self.client.force_login(operator)
+        force_admin_login(self.client, operator)
 
         response = self.client.post(
             reverse(
@@ -362,7 +358,7 @@ class WholesaleOrderViewTests(TestCase):
             transfer_reference="BANK-FULFILL-001",
         )
 
-        self.client.force_login(operator)
+        force_admin_login(self.client, operator)
 
         processing_response = self.client.post(
             reverse(

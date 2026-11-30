@@ -1,5 +1,7 @@
 from django.http import JsonResponse
 
+from .session_middleware import uses_admin_session
+
 
 class AccountModeIsolationMiddleware:
     """Strictly isolate retail and wholesale authenticated sessions."""
@@ -41,10 +43,15 @@ class AccountModeIsolationMiddleware:
             or not getattr(user, "is_authenticated", False)
             or getattr(user, "is_staff", False)
             or getattr(user, "is_superuser", False)
+            or uses_admin_session(request)
         ):
             return self.get_response(request)
 
-        path = request.path
+        # Website documents are handled by the storefront's redirects. Only
+        # API paths should be subject to these API permission responses.
+        if not request.path.startswith("/backend/"):
+            return self.get_response(request)
+        path = request.path[len("/backend"):]
         mode = request.session.get("account_mode", "retail")
 
         if mode == "wholesale":

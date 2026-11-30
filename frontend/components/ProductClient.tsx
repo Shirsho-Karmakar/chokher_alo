@@ -1,4 +1,5 @@
-"use client";
+import { currentInitialData } from "@/lib/initial-data";
+import { updateMetadata } from "@/lib/metadata";
 
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, addPoweredItem, addStandardItem, configurePoweredItem, createStockAlert, getCompatibleLenses, getPrescriptions, getProduct, publicCatalogueImageUrl } from "@/lib/api";
@@ -11,7 +12,7 @@ import PincodeChecker from "./PincodeChecker";
 import { notifyCartUpdated } from "@/lib/client-events";
 
 export default function ProductClient({ sku, initialPrescriptionId, initialLensId }: { sku: string; initialPrescriptionId?: number; initialLensId?: number }) {
-  const [product, setProduct] = useState<ProductDetail | null>(() => demoEnabled ? demoProductDetail(sku) : null);
+  const [product, setProduct] = useState<ProductDetail | null>(() => currentInitialData().product || (demoEnabled ? demoProductDetail(sku) : null));
   const [loading, setLoading] = useState(!product);
   const [message, setMessage] = useState<string | null>(null);
   const [powerFlow, setPowerFlow] = useState(false);
@@ -22,6 +23,16 @@ export default function ProductClient({ sku, initialPrescriptionId, initialLensI
       setMessage(error instanceof ApiError ? error.message : "Product could not be loaded.");
     }).finally(() => setLoading(false));
   }, [sku]);
+
+  useEffect(() => {
+    updateMetadata({
+      title: product ? `${product.name} | Chokher Alo` : "Product | Chokher Alo",
+      description: product?.description || "Eyewear and prescription-compatible lenses from Chokher Alo.",
+      canonical: window.location.origin + window.location.pathname.replace(/\/$/, ""),
+      image: product?.primary_image?.url,
+      robots: product && !product.sku.startsWith("DEMO-") && !demoEnabled ? "index,follow" : "noindex,follow",
+    });
+  }, [product]);
 
   async function addFrame() {
     if (!product) return;

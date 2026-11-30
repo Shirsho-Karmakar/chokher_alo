@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Verify your phone</title>
+  <style>body{margin:0;padding:12px 0;font-family:Arial,sans-serif}.pe_signin_button{display:flex;justify-content:center}button{max-width:100%}</style>
+</head>
+<body>
+  <div class="pe_signin_button" data-client-id="{{ client_id }}" data-button-label="{{ button_label }}"></div>
+  <script>
+    var widget = document.querySelector('.pe_signin_button');
+    var labelObserver = new MutationObserver(function () {
+      var text = widget.querySelector('#btn_ph_login_text');
+      if (text && text.textContent !== widget.dataset.buttonLabel) text.textContent = widget.dataset.buttonLabel;
+    });
+    labelObserver.observe(widget, {childList: true, subtree: true});
+    function phoneEmailListener(userObj) {
+      if (userObj && typeof userObj.user_json_url === "string") {
+        window.parent.postMessage({type: "chokher-alo:phone-email", userJsonUrl: userObj.user_json_url}, window.location.origin);
+      }
+    }
+    function phoneEmailScriptFailed() {
+      window.parent.postMessage({type: "chokher-alo:phone-email-error"}, window.location.origin);
+    }
+  </script>
+  <script src="https://www.phone.email/sign_in_button_v1.js" async onerror="phoneEmailScriptFailed()"></script>
+</body>
+</html>

@@ -1,19 +1,14 @@
-"use client";
-
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { getSession } from "@/lib/api";
+import { useNavigate } from "react-router-dom";
+import { useSession } from "./SessionProvider";
 
 export default function WholesaleHomeGate() {
-  const router = useRouter();
+  const navigate = useNavigate();
+  const { session } = useSession();
   useEffect(() => {
-    let active = true;
-    getSession().then((session) => {
-      if (active && session.authenticated && session.wholesale) {
-        router.replace("/wholesale/catalogue");
-      }
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [router]);
+    if (session?.authenticated && session.account_mode === "wholesale") {
+      navigate("/wholesale/catalogue", { replace: true });
+    }
+  }, [session, navigate]);
   return null;
 }

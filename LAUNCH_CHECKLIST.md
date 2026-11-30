@@ -27,11 +27,11 @@ Frontend in another terminal:
 ```bash
 cd frontend
 cp .env.example .env.local
-npm install
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000` and Django Admin at `http://127.0.0.1:8000/admin/`.
+Set `STOREFRONT_VITE_DEV_SERVER=http://localhost:5173` in the root `.env`. Open `http://localhost:8000` and Django Admin at `http://localhost:8000/admin/`. Vite serves development assets only.
 
 ## 2. Run the verification command
 
@@ -41,7 +41,7 @@ After dependencies are installed:
 ./scripts/verify-local.sh
 ```
 
-It runs Django checks, verifies that no migrations are missing, TypeScript typechecking, and a real Next.js production build.
+It runs Django checks, verifies that no migrations are missing, TypeScript typechecking, a Vite production build, and isolated storefront integration tests.
 
 ## 3. Configure the West Bengal delivery area
 
@@ -81,10 +81,10 @@ Populate the real data in Django Admin in roughly this order:
 Once real products and images are visible from the API, change:
 
 ```env
-NEXT_PUBLIC_DEMO_CATALOG=false
+STOREFRONT_DEMO_CATALOG=false
 ```
 
-in `frontend/.env.local` and in the production frontend environment.
+in the root `.env` and production Django environment.
 
 ## 6. Prescription operations
 
@@ -118,9 +118,15 @@ If Django is exposed behind a `/backend` reverse-proxy prefix, the public webhoo
 
 ## 8. Choose a production SMS/OTP provider
 
-This is a real launch blocker. The repository currently contains `ConsoleOTPProvider`, which intentionally refuses to run when `DEBUG=False`.
+Phone.Email login is available for both retail and wholesale. Configure
+`PHONE_EMAIL_CLIENT_ID`, apply migrations and restart Django. Allow your domain
+in the provider dashboard if domain restrictions are enabled. Verify real SMS
+delivery on multiple Indian networks and confirm your account's free allowance
+and subsequent pricing before launch. This does not enable order/stock-alert SMS.
 
-Choose your production Indian SMS provider (for example the provider your business already uses), obtain its credentials/template setup, and implement/configure a `BaseOTPProvider` subclass. The same applies to production order/stock-alert SMS delivery; the current SMS notification backend is development-only.
+The repository also contains a development-only `ConsoleOTPProvider` and a production `MSG91OTPProvider` adapter. The console provider refuses to run when `DEBUG=False`.
+
+Choose your production Indian SMS provider (for example the provider your business already uses), obtain its credentials/template setup, and configure the existing MSG91 adapter or implement another `BaseOTPProvider` subclass. The same applies to production order/stock-alert SMS delivery; the current SMS notification backend is development-only.
 
 Do not launch phone login until a real provider is connected and OTP delivery has been tested on multiple Indian numbers.
 
@@ -155,15 +161,15 @@ DJANGO_SETTINGS_MODULE=config.settings.production ...
 
 Serve the site only over HTTPS. The production settings already enable secure session/CSRF cookies and HTTPS-oriented security settings. Put Django behind a reverse proxy/application server rather than exposing `runserver` publicly.
 
-For the Next.js server keep:
+For the Django/Vite production deployment:
 
 ```env
-DJANGO_BACKEND_URL=http://127.0.0.1:8000
-NEXT_PUBLIC_API_PREFIX=/backend
-NEXT_PUBLIC_DEMO_CATALOG=false
+DJANGO_SETTINGS_MODULE=config.settings.production
+STOREFRONT_VITE_DEV_SERVER=
+STOREFRONT_DEMO_CATALOG=false
 ```
 
-The Next server proxies browser `/backend/*` requests to Django, keeping sessions and CSRF same-origin.
+Build with `npm --prefix frontend run build` before static collection. Django serves website documents and mounts APIs under `/backend/`; keep that prefix in production routing. See `frontend/README.md` for Vercel build and asset settings.
 
 ## 11. Final business/legal content
 

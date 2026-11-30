@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { ArrowIcon } from "./Icons";
 
 const items = [
@@ -11,7 +11,7 @@ const items = [
 
 export default function CategoryRail() {
   return <div className="category-rail">{items.map(([num, label, href]) => (
-    <Link className="category-tile" href={href} key={label}>
+    <Link className="category-tile" to={href} key={label}>
       <span className="category-kicker">{num}</span>
       <span className="category-name">{label}<ArrowIcon size={18}/></span>
     </Link>

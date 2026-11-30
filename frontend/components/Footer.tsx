@@ -1,7 +1,6 @@
-"use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link } from "react-router-dom";
+import { usePathname } from "@/lib/navigation";
 
 export default function Footer() {
   const pathname = usePathname();
@@ -35,17 +34,17 @@ export default function Footer() {
             <div>
               <h4>Trade</h4>
               <div className="footer-links">
-                <Link href="/wholesale/catalogue">Lens catalogue</Link>
-                <Link href="/wholesale/cart">Trade cart</Link>
-                <Link href="/wholesale/orders">Orders</Link>
-                <Link href="/wholesale/profile">Business profile</Link>
+                <Link to="/wholesale/catalogue">Lens catalogue</Link>
+                <Link to="/wholesale/cart">Trade cart</Link>
+                <Link to="/wholesale/orders">Orders</Link>
+                <Link to="/wholesale/profile">Business profile</Link>
               </div>
             </div>
 
             <div>
               <h4>Orders</h4>
               <div className="footer-links">
-                <Link href="/wholesale/orders">Track trade orders</Link>
+                <Link to="/wholesale/orders">Track trade orders</Link>
                 <span>GST invoice support</span>
                 <span>50 same-power lenses / box</span>
                 <span>West Bengal delivery</span>
@@ -55,8 +54,8 @@ export default function Footer() {
             <div>
               <h4>Account</h4>
               <div className="footer-links">
-                <Link href="/wholesale/dashboard">Dashboard</Link>
-                <Link href="/wholesale/profile">
+                <Link to="/wholesale/dashboard">Dashboard</Link>
+                <Link to="/wholesale/profile">
                   Billing and business details
                 </Link>
                 <span>Wholesale access only</span>
@@ -100,19 +99,19 @@ export default function Footer() {
           <div>
             <h4>Shop</h4>
             <div className="footer-links">
-              <Link href="/shop?offer_type=frame_only">Eyeglasses</Link>
-              <Link href="/shop?offer_type=sunglasses">Sunglasses</Link>
-              <Link href="/prescription">Prescription lenses</Link>
-              <Link href="/shop?gender=kids">Kids</Link>
+              <Link to="/shop?offer_type=frame_only">Eyeglasses</Link>
+              <Link to="/shop?offer_type=sunglasses">Sunglasses</Link>
+              <Link to="/prescription">Prescription lenses</Link>
+              <Link to="/shop?gender=kids">Kids</Link>
             </div>
           </div>
 
           <div>
             <h4>Help</h4>
             <div className="footer-links">
-              <Link href="/prescription">Upload prescription</Link>
-              <Link href="/account/orders">Track order</Link>
-              <Link href="/cart">Bag</Link>
+              <Link to="/prescription">Upload prescription</Link>
+              <Link to="/account/orders">Track order</Link>
+              <Link to="/cart">Bag</Link>
               <span>Delivery: West Bengal</span>
             </div>
           </div>
@@ -120,8 +119,8 @@ export default function Footer() {
           <div>
             <h4>Account</h4>
             <div className="footer-links">
-              <Link href="/account">My account</Link>
-              <Link href="/wishlist">Wishlist</Link>
+              <Link to="/account">My account</Link>
+              <Link to="/wishlist">Wishlist</Link>
               <span>Retail access only</span>
             </div>
           </div>
