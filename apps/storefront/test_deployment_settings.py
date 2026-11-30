@@ -9,6 +9,15 @@ from django.test import SimpleTestCase
 
 
 class DeploymentSettingsTests(SimpleTestCase):
+    def test_preview_cannot_run_opt_in_production_migrations(self):
+        result = subprocess.run(
+            ["bash", "scripts/build-vercel.sh"], cwd=settings.BASE_DIR,
+            env={**os.environ, "CHOKHER_ALO_MIGRATE_DATABASE": "1", "VERCEL_ENV": "preview"},
+            text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("explicitly requested production deployment", result.stderr)
+
     def load_settings(self, **values):
         environment = {
             key: value for key, value in os.environ.items()

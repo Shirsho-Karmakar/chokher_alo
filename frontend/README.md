@@ -80,8 +80,13 @@ the local filesystem is not persistent cloud storage. Allow the deployment's
 hostname in the Phone.Email dashboard if domain restrictions are enabled.
 
 Apply pending database migrations to the selected database before testing
-login. Migration is a separate release step, not an automatic build command,
-so preview builds cannot unexpectedly change the production schema. Validate
+login. Ordinary builds do not migrate. When Vercel stores the database URL as
+an unreadable Secret, run a controlled production deployment with
+`vercel deploy --prod --skip-domain --build-env CHOKHER_ALO_MIGRATE_DATABASE=1`.
+This explicitly opts that build into displaying the migration plan and applying
+pending migrations using the hosted credentials. The build refuses this flag
+outside production. Check that deployment before promoting it; do not save the
+flag as a persistent project variable. Validate
 the preview's public pages, hashed static assets, `/backend/auth/session/`,
 account registration/login and file access before assigning a production domain.
 
