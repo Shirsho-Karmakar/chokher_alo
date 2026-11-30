@@ -46,7 +46,7 @@ Client navigation updates titles/canonical/social metadata. Direct requests get 
   customer-authentication changes are on `migration/django-react-vite`; deploy
   that branch as a preview first. Importing only `main` will use the older app.
 - Set the Root Directory to the repository root (leave it empty), Framework
-  Preset to **Django**, Node.js to **22.x**, and leave Output Directory at its
+  Preset to **Django**, Node.js to **24.x**, and leave Output Directory at its
   framework default. The browser assets in `frontend/dist` are part of the
   Django deployment, not a separate Vite project.
 - Build/deploy from the repository root with the Django framework and `bash scripts/build-vercel.sh`.
@@ -90,7 +90,27 @@ flag as a persistent project variable. Validate
 the preview's public pages, hashed static assets, `/backend/auth/session/`,
 account registration/login and file access before assigning a production domain.
 
-The deployment configuration is prepared locally, not verified against a live Vercel preview. Provider callbacks and private Blob/OIDC access must be checked there before cutover. The existing 10 MB prescription allowance exceeds Vercel Functions' 4.5 MB request limit; larger uploads need a separate direct-to-storage implementation. This migration leaves that existing upload policy unchanged.
+Production was deployed on 2026-11-30 to `https://chokher-alo.vercel.app` in the
+`chokher-alo` Vercel project, from commit `2bab95a` on
+`migration/django-react-vite`. The existing Neon database was reused, and the
+production build successfully applied `accounts.0004_phoneemailverificationreceipt`.
+The migration flag was supplied only to that build and is not saved in the
+project environment. Public production access is enabled; preview deployments
+and direct deployment URLs retain Vercel authentication.
+
+Live checks confirmed public home/shop/login/signup pages, hashed JavaScript
+and CSS, product images, the 15-product database catalogue, anonymous session
+status, enabled Phone.Email configuration, and authentication requirements for
+checkout and order APIs. A real Phone.Email callback, online payment, and
+authenticated prescription upload still require an end-to-end check. Razorpay
+keys are not configured in the Vercel environment. The project's automatic
+production Git branch remains `main`, which still contains the older app;
+future releases must deploy the migration branch explicitly until that branch
+is merged or Vercel's production branch is changed.
+
+The existing 10 MB prescription allowance exceeds Vercel Functions' 4.5 MB
+request limit; larger uploads need a separate direct-to-storage implementation.
+This migration leaves that existing upload policy unchanged.
 
 ## Tests
 
