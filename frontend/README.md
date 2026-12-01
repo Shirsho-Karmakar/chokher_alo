@@ -132,9 +132,11 @@ prescription uploads, and creates/reads/deletes a temporary storage object. It
 does not create customers or send OTPs. Provider popup/SMS and customer sessions
 still need checks against the actual deployment before retiring the old project.
 
-- Use the GitHub repository `Shirsho-Karmakar/chokher_alo`. The Django/Vite and
-  customer-authentication changes are on `migration/django-react-vite`; deploy
-  that branch as a preview first. Importing only `main` will use the older app.
+- Use the GitHub repository `Shirsho-Karmakar/chokher_alo`. The unified
+  Django/Vite application and customer authentication are on `main`, which is
+  the replacement project's production branch. GitHub pushes to `main` deploy
+  to `chokher-alo-store`. Preview builds are disabled; production database and
+  storage credentials are scoped to production.
 - Set the Root Directory to the repository root (leave it empty), Framework
   Preset to **Django**, Node.js to **24.x**, and leave Output Directory at its
   framework default. The browser assets in `frontend/dist` are part of the
@@ -180,23 +182,32 @@ flag as a persistent project variable. Validate
 the preview's public pages, hashed static assets, `/backend/auth/session/`,
 account registration/login and file access before assigning a production domain.
 
-Production was deployed on 2026-11-30 to `https://chokher-alo.vercel.app` in the
-`chokher-alo` Vercel project, from commit `2bab95a` on
-`migration/django-react-vite`. The existing Neon database was reused, and the
-production build successfully applied `accounts.0004_phoneemailverificationreceipt`.
-The migration flag was supplied only to that build and is not saved in the
-project environment. Public production access is enabled; preview deployments
-and direct deployment URLs retain Vercel authentication.
+The replacement production project was deployed on 2026-12-01 at
+`https://chokher-alo-store.vercel.app`. The existing Neon database and private
+Blob store were connected to the new project without replacing customer data
+or media. The schema is current, including
+`accounts.0004_phoneemailverificationreceipt`; the migration flag is not saved
+in the project environment. The new project has its own Django secret. Public
+production access is enabled; previews and direct deployment URLs retain
+Vercel authentication.
 
-Live checks confirmed public home/shop/login/signup pages, hashed JavaScript
-and CSS, product images, the 15-product database catalogue, anonymous session
-status, enabled Phone.Email configuration, and authentication requirements for
-checkout and order APIs. A real Phone.Email callback, online payment, and
-authenticated prescription upload still require an end-to-end check. Razorpay
-keys are not configured in the Vercel environment. The project's automatic
-production Git branch remains `main`, which still contains the older app;
-future releases must deploy the migration branch explicitly until that branch
-is merged or Vercel's production branch is changed.
+The previous deployment's image errors came from an incompatible Python Blob
+SDK. Pinning the SDK and checking the real storage import during the build
+fixed the errors. Checks decoded all 15 stored catalogue images and verified a
+temporary private Blob upload/read/delete. Live browser checks covered home,
+shop, product pages, loaded images, mobile layout, the superuser dashboard
+login boundary, and the real Phone.Email popup. The owner confirmed that an
+incognito registration, OTP delivery, logout, and subsequent login worked.
+
+Razorpay test credentials are configured for production and API authentication
+was verified. Live charges and webhook delivery have not been verified; live
+keys and a webhook secret must be configured before taking real payments.
+No provider secrets belong in the repository or browser build.
+
+The old `chokher-alo` and `chokher-alo-lzyc` projects are disconnected from
+GitHub to prevent duplicate builds. They remain available as historical
+fallbacks. Do not delete the Neon database or private Blob store when cleaning
+up old projects: the replacement depends on those existing resources.
 
 The existing 10 MB prescription allowance exceeds Vercel Functions' 4.5 MB
 request limit; larger uploads need a separate direct-to-storage implementation.
