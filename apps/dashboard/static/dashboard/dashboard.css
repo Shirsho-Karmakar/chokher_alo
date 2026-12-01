@@ -456,6 +456,25 @@ input[type=file] {
   padding:.45rem .8rem;
   min-height:36px;
 }
+.button.danger {
+  background: #a53531;
+  border-color: #a53531;
+}
+.button.danger:hover {
+  background: #832823;
+  border-color: #832823;
+}
+.prescription-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.delete-link {
+  color: #a53531;
+  font-size: .875rem;
+  font-weight: 600;
+}
 .table-scroll {
   overflow-x:auto;
 }

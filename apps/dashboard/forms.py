@@ -7,6 +7,13 @@ class AnalyticsPeriodForm(forms.Form):
     period = forms.ChoiceField(label='Analytics period', choices=PERIODS)
 
 
+class PrescriptionDeleteForm(forms.Form):
+    version = forms.CharField(widget=forms.HiddenInput)
+    confirm = forms.BooleanField(
+        label='I understand this permanently deletes the prescription and its uploaded file.',
+    )
+
+
 class PrescriptionReviewForm(forms.ModelForm):
     version = forms.CharField(widget=forms.HiddenInput)
 

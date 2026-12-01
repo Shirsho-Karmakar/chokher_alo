@@ -1,9 +1,10 @@
 import json
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.conf import settings
-from django.contrib.admin.models import LogEntry
+from django.contrib.admin.models import DELETION, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -14,7 +15,8 @@ from apps.accounts.tests.helpers import force_admin_login, force_customer_login
 from apps.catalog.models import Brand, Colour, ProductDesign, ProductOffer, ProductVariant
 from apps.locations.models import Address, ServiceablePincode
 from apps.lenses.models import LensSpecification, LensVisionType, LensRefractiveIndex
-from apps.prescriptions.models import Prescription, PrescriptionEyeValue
+from apps.prescriptions.models import Prescription, PrescriptionEyeValue, PrescriptionNotificationEvent
+from apps.retail_cart.models import PoweredEyewearConfiguration, RetailCartItem
 from apps.retail_cart.services import add_standard_offer, get_or_create_open_retail_cart
 from apps.retail_orders.models import RetailCheckoutPolicy, RetailOrder, RetailStockReservation, StoreLocation
 from apps.retail_orders.services import create_retail_checkout
@@ -196,6 +198,18 @@ class OwnerDashboardTests(TestCase):
         self.assertEqual(order.items.first().unit_price_including_gst, Decimal('500'))
 
     def test_review_preserves_linked_order_snapshot_and_original_upload(self):
+        item = self.link_prescription_to_order()
+        original = item.configuration_snapshot.copy()
+        original_file = self.prescription.prescription_file.name
+        self.owner_login()
+        data = self.review_data()
+        self.assertEqual(self.client.post(f'/admin-dashboard/prescriptions/{self.prescription.pk}/', data).status_code, 302)
+        item.refresh_from_db()
+        self.prescription.refresh_from_db()
+        self.assertEqual(item.configuration_snapshot, original)
+        self.assertEqual(self.prescription.prescription_file.name, original_file)
+
+    def link_prescription_to_order(self):
         order = self.create_order()
         item = order.items.first()
         lens_design = ProductDesign.objects.create(name='Snapshot lens', kind='lens', status='active')
@@ -208,15 +222,7 @@ class OwnerDashboardTests(TestCase):
         item.prescription = self.prescription
         item.configuration_snapshot = {'prescription_values': {'right': '-2.00'}}
         item.save()
-        original = item.configuration_snapshot.copy()
-        original_file = self.prescription.prescription_file.name
-        self.owner_login()
-        data = self.review_data()
-        self.assertEqual(self.client.post(f'/admin-dashboard/prescriptions/{self.prescription.pk}/', data).status_code, 302)
-        item.refresh_from_db()
-        self.prescription.refresh_from_db()
-        self.assertEqual(item.configuration_snapshot, original)
-        self.assertEqual(self.prescription.prescription_file.name, original_file)
+        return item
 
     def test_csrf_is_required_and_customer_token_cannot_authorize_dashboard(self):
         client = Client(enforce_csrf_checks=True)
@@ -331,3 +337,115 @@ class OwnerDashboardTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertContains(response, 'Select a valid choice', status_code=400)
         self.assertIsNone(response.context['analytics'])
+
+    def unused_prescription(self):
+        return Prescription.objects.create(user=self.customer,
+            prescription_file=SimpleUploadedFile('delete.png', b'deletable-upload', content_type='image/png'))
+
+    def deletion_data(self, prescription):
+        path = f'/admin-dashboard/prescriptions/{prescription.pk}/delete/'
+        response = self.client.get(path)
+        return {'version': response.context['form'].initial['version'], 'confirm': 'on'}
+
+    def test_delete_requires_superuser_and_get_never_deletes(self):
+        prescription = self.unused_prescription()
+        path = f'/admin-dashboard/prescriptions/{prescription.pk}/delete/'
+        self.assertEqual(self.client.get(path).status_code, 302)
+        self.assertEqual(self.client.post(path, {'confirm': 'on'}).status_code, 302)
+        force_customer_login(self.client, self.customer)
+        self.assertEqual(self.client.get(path).status_code, 302)
+        for user in [self.staff, self.customer]:
+            force_admin_login(self.client, user)
+            self.assertEqual(self.client.get(path).status_code, 403)
+            self.assertEqual(self.client.post(path, {'confirm': 'on'}).status_code, 403)
+        self.owner_login()
+        self.assertContains(self.client.get(path), 'Delete permanently')
+        self.assertTrue(Prescription.objects.filter(pk=prescription.pk).exists())
+        self.assertTrue(prescription.prescription_file.storage.exists(prescription.prescription_file.name))
+
+    def test_delete_removes_unused_record_values_notifications_and_upload_after_commit(self):
+        prescription = self.unused_prescription()
+        prescription_id = prescription.pk
+        path = f'/admin-dashboard/prescriptions/{prescription_id}/delete/'
+        storage, filename = prescription.prescription_file.storage, prescription.prescription_file.name
+        PrescriptionEyeValue.objects.create(prescription=prescription, eye='right', sphere=Decimal('-1.25'))
+        PrescriptionNotificationEvent.objects.create(prescription=prescription, event_type='submitted', channel='sms', recipient=self.customer.phone_number, deduplication_key=f'delete-{prescription.pk}')
+        self.owner_login()
+        data = self.deletion_data(prescription)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(path, data)
+            self.assertTrue(storage.exists(filename))
+        self.assertRedirects(response, '/admin-dashboard/prescriptions/', fetch_redirect_response=False)
+        self.assertFalse(Prescription.objects.filter(pk=prescription_id).exists())
+        self.assertFalse(PrescriptionEyeValue.objects.filter(prescription_id=prescription_id).exists())
+        self.assertFalse(PrescriptionNotificationEvent.objects.filter(prescription_id=prescription_id).exists())
+        self.assertFalse(storage.exists(filename))
+        entry = LogEntry.objects.latest('pk')
+        self.assertEqual(entry.action_flag, DELETION)
+        self.assertTrue(json.loads(entry.change_message)['after']['file_removed'])
+        self.assertNotIn('eye_values', entry.change_message)
+        self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_delete_requires_confirmation_and_rejects_stale_review(self):
+        prescription = self.unused_prescription()
+        path = f'/admin-dashboard/prescriptions/{prescription.pk}/delete/'
+        self.owner_login()
+        data = self.deletion_data(prescription)
+        self.assertEqual(self.client.post(path, {'version': data['version']}).status_code, 400)
+        prescription.status = 'under_review'
+        prescription.save()
+        self.assertEqual(self.client.post(path, data).status_code, 409)
+        self.assertTrue(Prescription.objects.filter(pk=prescription.pk).exists())
+
+    def test_delete_preserves_prescription_and_file_when_order_link_is_added(self):
+        self.owner_login()
+        data = self.deletion_data(self.prescription)
+        item = self.link_prescription_to_order()
+        path = f'/admin-dashboard/prescriptions/{self.prescription.pk}/delete/'
+        response = self.client.post(path, data)
+        self.assertContains(response, 'linked to a cart or order', status_code=409)
+        self.assertNotContains(self.client.get(path), 'Delete permanently')
+        self.assertTrue(Prescription.objects.filter(pk=self.prescription.pk).exists())
+        self.assertTrue(self.prescription.prescription_file.storage.exists(self.prescription.prescription_file.name))
+        self.assertEqual(item.order.items.get(pk=item.pk).prescription_id, self.prescription.pk)
+        self.assertFalse(LogEntry.objects.filter(action_flag=DELETION).exists())
+
+    def test_delete_preserves_prescription_used_in_open_cart(self):
+        self.offer.supports_powered_lenses = True
+        self.offer.save()
+        cart = get_or_create_open_retail_cart(user=self.customer)
+        item = RetailCartItem.objects.create(cart=cart, item_type='powered_eyewear', offer=self.offer, quantity=1)
+        PoweredEyewearConfiguration.objects.create(cart_item=item, prescription=self.prescription)
+        self.owner_login()
+        path = f'/admin-dashboard/prescriptions/{self.prescription.pk}/delete/'
+        self.assertContains(self.client.get(path), 'linked to a cart or order')
+        self.assertEqual(self.client.post(path, {'confirm': 'on'}).status_code, 409)
+        self.assertTrue(Prescription.objects.filter(pk=self.prescription.pk).exists())
+        self.assertTrue(RetailCartItem.objects.filter(pk=item.pk).exists())
+
+    def test_delete_requires_admin_csrf_token(self):
+        prescription = self.unused_prescription()
+        path = f'/admin-dashboard/prescriptions/{prescription.pk}/delete/'
+        client = Client(enforce_csrf_checks=True)
+        self.owner_login(client)
+        force_customer_login(client, self.customer)
+        client.get('/backend/auth/csrf/')
+        response = client.get(path)
+        data = {'version': response.context['form'].initial['version'], 'confirm': 'on'}
+        self.assertEqual(client.post(path, data).status_code, 403)
+        self.assertEqual(client.post(path, data, HTTP_X_CSRFTOKEN=client.cookies[settings.CSRF_COOKIE_NAME].value).status_code, 403)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(client.post(path, data, HTTP_X_CSRFTOKEN=client.cookies[settings.ADMIN_CSRF_COOKIE_NAME].value).status_code, 302)
+
+    def test_delete_reports_failed_file_cleanup_in_audit(self):
+        prescription = self.unused_prescription()
+        path = f'/admin-dashboard/prescriptions/{prescription.pk}/delete/'
+        self.owner_login()
+        data = self.deletion_data(prescription)
+        with self.assertLogs('apps.dashboard.views', level='ERROR'):
+            with patch.object(prescription.prescription_file.storage, 'delete', side_effect=OSError('Storage unavailable')):
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(path, data)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Prescription.objects.filter(pk=prescription.pk).exists())
+        self.assertFalse(json.loads(LogEntry.objects.latest('pk').change_message)['after']['file_removed'])

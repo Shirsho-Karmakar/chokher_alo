@@ -1,4 +1,5 @@
 import json
+import logging
 import mimetypes
 from functools import wraps
 from pathlib import Path
@@ -6,12 +7,13 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
-from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
+from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import Collector, ProtectedError, RestrictedError
 from django.db.models import Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -29,9 +31,11 @@ from apps.retail_orders import services as operations
 from apps.retail_orders.forms import StaffOrderNoteForm, StaffPayAtStorePaymentForm, StaffShipmentForm
 from apps.retail_orders.models import RetailOrder, RetailStockReservation
 from apps.retail_orders.views import _load_staff_order_detail_queryset, _staff_allowed_actions
-from .forms import AnalyticsPeriodForm, PrescriptionReviewForm
+from .forms import AnalyticsPeriodForm, PrescriptionDeleteForm, PrescriptionReviewForm
 from .analytics import business_analytics
 from .resources import RESOURCES, SECTIONS
+
+logger = logging.getLogger(__name__)
 
 
 def owner_only(view):
@@ -205,6 +209,81 @@ def prescription_file(request, pk):
         content_type=mimetypes.guess_type(filename)[0] or 'application/octet-stream')
     response['X-Content-Type-Options'] = 'nosniff'
     return response
+
+
+@owner_only
+@require_http_methods(['GET', 'POST'])
+def prescription_delete(request, pk):
+    with transaction.atomic():
+        prescription = get_object_or_404(Prescription.objects.select_for_update(), pk=pk)
+        current_version = version({
+            'id': pk, 'file': prescription.prescription_file.name,
+            'review': prescription_snapshot(prescription),
+        })
+        form = PrescriptionDeleteForm(
+            request.POST if request.method == 'POST' else None,
+            initial={'version': current_version},
+        )
+        blocked = False
+        try:
+            Collector(using=prescription._state.db).collect([prescription])
+        except (ProtectedError, RestrictedError):
+            blocked = True
+        response_status = 200
+        if request.method == 'POST':
+            if blocked:
+                response_status = 409
+            elif form.is_valid():
+                if not constant_time_compare(form.cleaned_data['version'], current_version):
+                    form.add_error(None, 'This prescription changed after you opened this page. Reload and check it before deleting.')
+                    response_status = 409
+                else:
+                    storage = prescription.prescription_file.storage
+                    filename = prescription.prescription_file.name
+                    try:
+                        with transaction.atomic():
+                            # Keep a minimal audit entry, without copying the
+                            # deleted prescription values or customer notes.
+                            entry = LogEntry.objects.create(
+                                user_id=request.user.pk,
+                                content_type=ContentType.objects.get_for_model(Prescription),
+                                object_id=str(pk), object_repr=f'Prescription #{pk}',
+                                action_flag=DELETION,
+                                change_message=json.dumps({
+                                    'summary': f'Deleted prescription #{pk}',
+                                    'before': {'prescription_id': pk, 'file_name': filename},
+                                    'after': {'deleted': True, 'file_removed': False},
+                                }),
+                            )
+                            prescription.delete()
+                    except (ProtectedError, RestrictedError, IntegrityError):
+                        # A cart/order may have acquired a reference after the
+                        # confirmation page was opened. Preserve the file too.
+                        blocked = True
+                        response_status = 409
+                    else:
+                        def remove_uploaded_file():
+                            audit = json.loads(entry.change_message)
+                            try:
+                                if filename:
+                                    storage.delete(filename)
+                            except Exception:
+                                logger.exception('Storage cleanup failed for deleted prescription %s', pk)
+                                messages.warning(request, 'The prescription was deleted, but its uploaded file could not be removed. File cleanup still needs attention.')
+                            else:
+                                audit['after']['file_removed'] = True
+                                messages.success(request, f'Prescription #{pk} and its uploaded file were deleted.')
+                            LogEntry.objects.filter(pk=entry.pk).update(change_message=json.dumps(audit))
+                        # Files cannot be rolled back. Delete only after the
+                        # record and audit entry have committed successfully.
+                        transaction.on_commit(remove_uploaded_file)
+                        return redirect('dashboard:prescriptions')
+            else:
+                response_status = 400
+        response = page(request, 'prescription_delete', f'Delete prescription #{pk}', 'prescriptions',
+            prescription=prescription, form=form, blocked=blocked)
+        response.status_code = response_status
+        return response
 
 
 @owner_only

@@ -1,0 +1,20 @@
+{% extends 'dashboard/base.html' %}
+{% block intro %}<p>Prescription #{{ prescription.pk }} · {{ prescription.user.get_full_name|default:prescription.user }}</p>{% endblock %}
+{% block content %}
+<section class="panel panel-body edit-form">
+  {% if blocked %}
+    <h2>This prescription cannot be deleted</h2>
+    <p>It is linked to a cart or order. The prescription and its uploaded file are needed for those records and have been kept.</p>
+    <a class="button secondary" href="{% url 'dashboard:prescription' prescription.pk %}">Back to prescription</a>
+  {% else %}
+    <h2>Permanently delete this prescription?</h2>
+    <p>This removes the prescription, its entered eye values, uploaded image or PDF, and associated notification records. This cannot be undone.</p>
+    <dl><dt>Uploaded</dt><dd>{{ prescription.created_at|date:'d M Y, H:i' }}</dd><dt>Status</dt><dd>{{ prescription.get_status_display }}</dd></dl>
+    <form method="post">
+      {% csrf_token %}
+      {% include 'dashboard/fields.html' %}
+      <div class="form-footer"><button class="button danger" type="submit">Delete permanently</button><a href="{% url 'dashboard:prescription' prescription.pk %}">Cancel</a></div>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

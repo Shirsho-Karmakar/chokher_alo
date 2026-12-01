@@ -44,6 +44,12 @@ excluded from indexing.
   their current state. Visitor/page-view traffic is not currently collected.
 - Prescriptions: protected upload preview, right/left eye entry, approval,
   clarification or rejection, customer-visible messages and private owner notes.
+  Delete unused prescriptions from the list or review page after confirming
+  permanent deletion. The record, entered eye values and notification records
+  are removed, and upload cleanup runs after the database transaction commits.
+  Prescriptions referenced by a cart or order cannot be deleted. Stale delete
+  confirmations are rejected; deletion is recorded in the activity history.
+  Failed upload cleanup is shown as a warning and recorded in that audit entry.
 - Orders: processing, lens production where applicable, packing, dispatch with
   carrier/tracking details, delivery, pickup readiness, store payment and collection.
 - Products: designs, variants, physical stock, images, prices and catalogue attributes.

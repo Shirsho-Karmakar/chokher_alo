@@ -146,3 +146,34 @@ test("owner analytics charts render with accessible breakdowns and period filter
   await expect(page).toHaveURL(/period=7/);
   await expect(analytics.locator(".analytics-summary")).toContainText("Last 7 days");
 });
+
+test("owner can cancel or confirm permanent deletion of an unused prescription", async ({ page, context }, testInfo) => {
+  await customerLogin(page);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "delete-prescription.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=", "base64"),
+  });
+  const uploaded = page.waitForResponse(r => r.url().endsWith("/prescriptions/upload/") && r.status() === 201);
+  await page.getByRole("button", { name: "Upload prescription", exact: true }).click();
+  const { prescription } = await (await uploaded).json();
+  const owner = await context.newPage();
+  await ownerLogin(owner);
+  await owner.goto(`/admin-dashboard/prescriptions/?q=${prescription.id}`);
+  await owner.getByRole("link", { name: `Delete prescription ${prescription.id}`, exact: true }).click();
+  await expect(owner.getByRole("heading", { name: "Permanently delete this prescription?" })).toBeVisible();
+  expect((await page.request.get(`/backend/prescriptions/${prescription.id}/`)).status()).toBe(200);
+  await owner.getByRole("link", { name: "Cancel", exact: true }).click();
+  await expect(owner.locator("iframe")).toBeVisible();
+  await owner.getByRole("link", { name: "Delete prescription", exact: true }).click();
+  await owner.getByRole("checkbox").check();
+  await owner.screenshot({ path: testInfo.outputPath("prescription-delete-confirmation.png"), fullPage: true });
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  await owner.getByRole("button", { name: "Delete permanently", exact: true }).click();
+  await expect(owner).toHaveURL(/\/admin-dashboard\/prescriptions\/$/);
+  await expect(owner.getByRole("status")).toContainText(`Prescription #${prescription.id} and its uploaded file were deleted.`);
+  expect((await page.request.get(`/backend/prescriptions/${prescription.id}/`)).status()).toBe(404);
+  expect((await owner.request.get(`/admin-dashboard/prescriptions/${prescription.id}/file/`)).status()).toBe(404);
+  await owner.getByRole("link", { name: "Activity history", exact: true }).click();
+  await expect(owner.getByText(`Deleted prescription #${prescription.id}`, { exact: true })).toBeVisible();
+  await owner.close();
+});
