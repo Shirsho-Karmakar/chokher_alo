@@ -86,13 +86,46 @@ test("owner dispatches an order and the open customer page refreshes its trackin
   await expect(page.getByRole("heading", { name: "Order tracking" })).toBeVisible();
   const owner = await context.newPage();
   await ownerLogin(owner);
-  await owner.goto(`/admin-dashboard/orders/${order.order_number}/`);
-  await owner.getByRole("button", { name: "Start processing", exact: true }).click();
-  await owner.getByRole("button", { name: "Mark as packed", exact: true }).click();
+  const ownerPath = `/admin-dashboard/orders/${order.order_number}/`;
+  await owner.goto(ownerPath);
+  let updateRequests = 0;
+  owner.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === ownerPath) updateRequests++;
+  });
+  const updateStatus = async (label: string, before: string, after: string) => {
+    await owner.bringToFront();
+    const button = owner.getByRole("button", { name: label, exact: true });
+    const beforeRequests = updateRequests;
+    let confirmation = "";
+    owner.once("dialog", async dialog => {
+      expect(dialog.type()).toBe("confirm");
+      confirmation = dialog.message();
+      await dialog.dismiss();
+    });
+    await button.click();
+    expect(confirmation).toContain(order.order_number);
+    expect(confirmation).toContain(label);
+    expect(updateRequests).toBe(beforeRequests);
+    const unchanged = await (await page.request.get(`/backend/retail/orders/${order.order_number}/`)).json();
+    expect(unchanged.order.status).toBe(before);
+    if (label === "Mark as dispatched") {
+      await expect(owner.getByLabel("Carrier name:")).toHaveValue("Dashboard Courier");
+      await expect(owner.getByLabel("Tracking number:")).toHaveValue("DASH-TRACK-123");
+      await expect(owner.getByLabel("Note:", { exact: true })).toHaveValue("Private shipping instruction");
+    }
+    owner.once("dialog", async dialog => { await dialog.accept(); });
+    await button.click();
+    await expect(owner.locator(".order-banner .badge")).toHaveClass(`badge ${after}`);
+    expect(updateRequests).toBe(beforeRequests + 1);
+    const updated = await (await page.request.get(`/backend/retail/orders/${order.order_number}/`)).json();
+    expect(updated.order.status).toBe(after);
+  };
+  await updateStatus("Start processing", "confirmed", "processing");
+  await updateStatus("Mark as packed", "processing", "packed");
   await owner.getByLabel("Carrier name:").fill("Dashboard Courier");
   await owner.getByLabel("Tracking number:").fill("DASH-TRACK-123");
   await owner.getByLabel("Note:", { exact: true }).fill("Private shipping instruction");
-  await owner.getByRole("button", { name: "Mark as dispatched", exact: true }).click();
+  await updateStatus("Mark as dispatched", "packed", "shipped");
   await expect(owner.getByRole("status")).toContainText("Order updated");
   // Returning to the customer tab refreshes tracking without a navigation.
   await page.bringToFront();
@@ -100,6 +133,7 @@ test("owner dispatches an order and the open customer page refreshes its trackin
   await expect(page.getByText("Your order has left the shop.", { exact: true })).toBeVisible();
   await expect(page.getByText(/DASH-TRACK-123/)).toBeVisible();
   await expect(page.getByText("Private shipping instruction")).toHaveCount(0);
+  await updateStatus("Mark as delivered / collected", "shipped", "delivered");
   await owner.close();
 });
 
