@@ -671,7 +671,7 @@ img { display: block; max-width: 100%; }
 @media (max-width: 560px) {
   .header-main:has(.header-account-link) { display: flex; flex-wrap: wrap; height: auto; padding: 12px 0; gap: 8px; }
   .header-main:has(.header-account-link) .header-actions { width: 100%; justify-content: flex-end; }
-  .header-account-link { max-width: min(230px, calc(100vw - 150px)); margin-right: auto; padding-left: 0; }
+  .header-account-link { max-width: min(230px, calc(100vw - 190px)); padding-left: 0; }
   .mobile-nav-links a { overflow-wrap: anywhere; }
 }
 .account-section { padding-top: 14px; }

@@ -194,6 +194,15 @@ export default function Header() {
             )}
 
             <Link
+              className="icon-button cart-icon"
+              to={cartHref}
+              aria-label={wholesaleMode ? "Trade cart" : "Bag"}
+            >
+              <BagIcon />
+              {cartCount > 0 && <span className="count-badge">{cartCount}</span>}
+            </Link>
+
+            <Link
               className={`${retailProfile ? "header-account-link" : "icon-button"} ${authenticated ? "signed-in" : ""}`}
               to={accountHref}
               aria-label={retailProfile ? `Profile for ${retailProfile.firstName}` : (wholesaleMode ? "Wholesale account" : "Account")}
@@ -205,15 +214,6 @@ export default function Header() {
                 </span>
                 <span className="header-account-name">{retailProfile.firstName}</span>
               </> : <UserIcon />}
-            </Link>
-
-            <Link
-              className="icon-button cart-icon"
-              to={cartHref}
-              aria-label={wholesaleMode ? "Trade cart" : "Bag"}
-            >
-              <BagIcon />
-              {cartCount > 0 && <span className="count-badge">{cartCount}</span>}
             </Link>
 
             {wholesaleMode && (
