@@ -14,18 +14,26 @@ export default function CartClient() {
   const [message, setMessage] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
 
+  const [retry, setRetry] = useState(0);
+
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setMessage(null);
     getCart()
       .then((nextCart) => {
+        if (!active) return;
         setCart(nextCart);
         void loadProductImages(nextCart);
       })
       .catch((error) => {
+        if (!active) return;
         setAuthRequired(error instanceof ApiError && error.code === "authentication_required");
-        setMessage(error instanceof ApiError ? error.message : "Sign in to view your bag.");
+        setMessage(error instanceof ApiError ? error.message : "Your bag could not be loaded. Please try again.");
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [retry]);
 
   async function loadProductImages(nextCart: Cart) {
     const skus = Array.from(new Set(nextCart.items.map((item) => item.offer?.sku).filter((sku): sku is string => Boolean(sku))));
@@ -70,7 +78,8 @@ export default function CartClient() {
   if (!cart) {
     return (
       <div className="empty-state">
-        {message || "Your bag is unavailable."}
+        <p role="alert">{message || "Your bag is unavailable."}</p>
+        {!authRequired && <button type="button" className="btn primary" onClick={() => setRetry(value => value + 1)}>Try again</button>}
         <div className="form-actions" style={{ justifyContent: "center" }}>
           <Link className="btn primary" to={authRequired ? "/login?next=/cart" : "/shop"}>{authRequired ? "Sign in" : "Continue shopping"}</Link>
         </div>

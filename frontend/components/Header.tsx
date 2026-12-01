@@ -15,7 +15,7 @@ import {
 } from "./Icons";
 
 import {
-  getCart,
+  getCartCount,
   getWholesaleCart,
   logoutSession
 } from "@/lib/api";
@@ -89,15 +89,8 @@ export default function Header() {
           } else if (mode === "wholesale") {
             if (active) setCartCount(0);
           } else {
-            const cart = await getCart();
-            if (active) {
-              setCartCount(
-                cart.items.reduce(
-                  (total, item) => total + item.quantity,
-                  0
-                )
-              );
-            }
+            const count = await getCartCount();
+            if (active) setCartCount(count);
           }
         } catch {
           if (active) setCartCount(0);

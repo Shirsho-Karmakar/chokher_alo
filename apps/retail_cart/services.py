@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+from functools import wraps
 from typing import Iterable
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.utils import timezone
 
 from apps.catalog.models import ProductOffer, ProductVariant
@@ -27,6 +28,29 @@ class RetailCartError(Exception):
     def __init__(self, code: str, message: str):
         self.code = code
         super().__init__(message)
+
+
+def cart_atomic(function):
+    """Bound PostgreSQL lock waits and reclaim interrupted cart transactions."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        try:
+            with transaction.atomic():
+                if connection.vendor == "postgresql":
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            "SELECT set_config('lock_timeout', '3000ms', true), "
+                            "set_config('statement_timeout', '10000ms', true), "
+                            "set_config('idle_in_transaction_session_timeout', '15000ms', true)"
+                        )
+                return function(*args, **kwargs)
+        except OperationalError as error:
+            if getattr(error.__cause__, "sqlstate", None) in {"55P03", "57014", "25P03", "40P01"}:
+                raise RetailCartError(
+                    "cart_busy", "Your bag is busy. Please try again in a few seconds.",
+                ) from error
+            raise
+    return wrapped
 
 
 @dataclass(frozen=True)
@@ -152,14 +176,16 @@ def _set_item_price(
     item.current_unit_price_including_gst = unit_price
     item.current_total_including_gst = total
     item.price_refreshed_at = timezone.now()
-    item.save(
-        update_fields=[
-            "current_unit_price_including_gst",
-            "current_total_including_gst",
-            "price_refreshed_at",
-            "is_non_refundable",
-            "updated_at",
-        ]
+    # Price refreshes change derived fields only. Re-running full_clean() here
+    # rechecks every FK/constraint while holding the cart lock, even on reads.
+    item.is_non_refundable = item.item_type != RetailCartItem.ItemType.STANDARD
+    item.updated_at = timezone.now()
+    RetailCartItem.objects.filter(pk=item.pk).update(
+        current_unit_price_including_gst=item.current_unit_price_including_gst,
+        current_total_including_gst=item.current_total_including_gst,
+        price_refreshed_at=item.price_refreshed_at,
+        is_non_refundable=item.is_non_refundable,
+        updated_at=item.updated_at,
     )
 
     return price_changed
@@ -169,14 +195,16 @@ def _clear_item_price(item: RetailCartItem) -> None:
     item.current_unit_price_including_gst = None
     item.current_total_including_gst = None
     item.price_refreshed_at = timezone.now()
-    item.save(
-        update_fields=[
-            "current_unit_price_including_gst",
-            "current_total_including_gst",
-            "price_refreshed_at",
-            "is_non_refundable",
-            "updated_at",
-        ]
+    # Price refreshes change derived fields only. Re-running full_clean() here
+    # rechecks every FK/constraint while holding the cart lock, even on reads.
+    item.is_non_refundable = item.item_type != RetailCartItem.ItemType.STANDARD
+    item.updated_at = timezone.now()
+    RetailCartItem.objects.filter(pk=item.pk).update(
+        current_unit_price_including_gst=item.current_unit_price_including_gst,
+        current_total_including_gst=item.current_total_including_gst,
+        price_refreshed_at=item.price_refreshed_at,
+        is_non_refundable=item.is_non_refundable,
+        updated_at=item.updated_at,
     )
 
 
@@ -240,7 +268,7 @@ def _store_quote(
     )
 
 
-@transaction.atomic
+@cart_atomic
 def get_or_create_open_retail_cart(*, user) -> RetailCart:
     if not user.is_authenticated or not user.is_active:
         raise RetailCartError(
@@ -270,7 +298,7 @@ def get_or_create_open_retail_cart(*, user) -> RetailCart:
     return cart
 
 
-@transaction.atomic
+@cart_atomic
 def add_standard_offer(
     *,
     cart: RetailCart,
@@ -343,7 +371,7 @@ def add_standard_offer(
     return item
 
 
-@transaction.atomic
+@cart_atomic
 def add_powered_eyewear(
     *,
     cart: RetailCart,
@@ -399,13 +427,15 @@ def add_powered_eyewear(
     return item
 
 
-@transaction.atomic
+@cart_atomic
 def configure_powered_eyewear(
     *,
     item: RetailCartItem,
     lens: LensSpecification,
     coatings: Iterable[LensCoating] = (),
 ) -> RetailCartItem:
+    cart = RetailCart.objects.select_for_update().get(pk=item.cart_id)
+    _ensure_open_cart(cart)
     item = (
         RetailCartItem.objects
         .select_for_update(of=("self",))
@@ -494,7 +524,7 @@ def configure_powered_eyewear(
     return item
 
 
-@transaction.atomic
+@cart_atomic
 def add_customer_owned_frame_service(
     *,
     cart: RetailCart,
@@ -537,13 +567,15 @@ def add_customer_owned_frame_service(
     return item
 
 
-@transaction.atomic
+@cart_atomic
 def configure_customer_owned_frame_service(
     *,
     item: RetailCartItem,
     lens: LensSpecification,
     coatings: Iterable[LensCoating] = (),
 ) -> RetailCartItem:
+    cart = RetailCart.objects.select_for_update().get(pk=item.cart_id)
+    _ensure_open_cart(cart)
     item = (
         RetailCartItem.objects
         .select_for_update(of=("self",))
@@ -643,7 +675,7 @@ def _item_issue(
     )
 
 
-@transaction.atomic
+@cart_atomic
 def refresh_retail_cart(
     *,
     cart: RetailCart,
@@ -1072,11 +1104,9 @@ def refresh_retail_cart(
     )
 
     cart.last_validated_at = timezone.now()
-    cart.save(
-        update_fields=[
-            "last_validated_at",
-            "updated_at",
-        ]
+    cart.updated_at = timezone.now()
+    RetailCart.objects.filter(pk=cart.pk).update(
+        last_validated_at=cart.last_validated_at, updated_at=cart.updated_at,
     )
 
     return CartValidationResult(
@@ -1089,7 +1119,7 @@ def refresh_retail_cart(
     )
 
 
-@transaction.atomic
+@cart_atomic
 def update_standard_item_quantity(
     *,
     item: RetailCartItem,
@@ -1102,6 +1132,8 @@ def update_standard_item_quantity(
     """
     _ensure_quantity(quantity)
 
+    cart = RetailCart.objects.select_for_update().get(pk=item.cart_id)
+    _ensure_open_cart(cart)
     item = (
         RetailCartItem.objects
         .select_for_update(of=("self",))
@@ -1113,13 +1145,6 @@ def update_standard_item_quantity(
         )
         .get(pk=item.pk)
     )
-
-    cart = (
-        RetailCart.objects
-        .select_for_update()
-        .get(pk=item.cart_id)
-    )
-    _ensure_open_cart(cart)
 
     if item.item_type != RetailCartItem.ItemType.STANDARD:
         raise RetailCartError(
@@ -1148,7 +1173,7 @@ def update_standard_item_quantity(
     return item
 
 
-@transaction.atomic
+@cart_atomic
 def remove_retail_cart_item(
     *,
     item: RetailCartItem,
@@ -1158,18 +1183,13 @@ def remove_retail_cart_item(
 
     Product, lens, and prescription records remain untouched.
     """
+    cart = RetailCart.objects.select_for_update().get(pk=item.cart_id)
+    _ensure_open_cart(cart)
     item = (
         RetailCartItem.objects
         .select_for_update(of=("self",))
         .get(pk=item.pk)
     )
-
-    cart = (
-        RetailCart.objects
-        .select_for_update()
-        .get(pk=item.cart_id)
-    )
-    _ensure_open_cart(cart)
 
     item_id = item.pk
     item.delete()

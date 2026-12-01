@@ -233,3 +233,21 @@ For a built preview with sample products and the configured Razorpay test accoun
 The payment-enabled preview uses a separate local sample database and accepts only `rzp_test_` credentials. The original checkout and payment gateway handlers are retained. It does not require a webhook secret merely to open the test popup; provider webhook delivery still needs its matching configured secret.
 
 The announcement bar now continuously scrolls store details from left to right without hover pauses. Wishlist clicks animate the heart with a bounce/ring/spark effect. Reduced-motion preferences display the same details statically and disable the heart animation.
+
+### Cart deployment checks
+
+The header reads `/backend/cart/summary/` without creating a cart or acquiring
+cart write locks. Full cart validation runs when the bag is opened or modified.
+Price and validation timestamps update only their derived fields; new items
+still receive model validation. PostgreSQL cart transactions have local lock,
+statement, and idle-transaction deadlines. The frontend also bounds API waits
+and offers a retry for a busy/unavailable bag without automatically repeating
+an add request. Vercel execution is pinned to Singapore beside the database.
+
+For an explicitly requested authenticated hosted check, a staged production
+build may set `CHOKHER_ALO_CART_SMOKE_NONCE` to a random 32-character hex value
+as a one-build variable. This creates an isolated non-staff account and a
+10-minute session, stored only in private Blob at
+`deployment-checks/cart-<nonce>.json`. Do not print or publish that credential.
+After the check, delete that private object, its session, the test account and
+its cart. Never persist the build flag as a project environment variable.

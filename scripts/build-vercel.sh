@@ -16,3 +16,9 @@ if [[ "${CHOKHER_ALO_MIGRATE_DATABASE:-}" == "1" ]]; then
 fi
 # Vercel's Django integration collects STATICFILES_DIRS after this build.
 # Keep the manifest in frontend/dist for Django's document renderer.
+
+# Explicit operator-only fixture for authenticated hosted verification. Ordinary
+# Git builds do not create test accounts or credentials.
+if [[ -n "${CHOKHER_ALO_CART_SMOKE_NONCE:-}" ]]; then
+  python scripts/create-cart-smoke-fixture.py
+fi

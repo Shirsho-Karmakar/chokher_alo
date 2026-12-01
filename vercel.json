@@ -8,6 +8,12 @@
     }
   },
   "rewrites": [
-    { "source": "/products/:path*", "destination": "/static/products/:path*" }
+    {
+      "source": "/products/:path*",
+      "destination": "/static/products/:path*"
+    }
+  ],
+  "regions": [
+    "sin1"
   ]
 }

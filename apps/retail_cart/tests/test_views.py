@@ -235,7 +235,7 @@ class RetailCartAPIViewTests(TestCase):
             reverse("retail_cart:current")
         )
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 401)
 
     def test_current_cart_is_created_and_returned(self):
         self.client.force_login(self.user)
@@ -432,56 +432,13 @@ class RetailCartAPIViewTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_customer_owned_frame_service_can_be_configured(self):
+    def test_customer_owned_frame_service_is_not_exposed(self):
         self.client.force_login(self.user)
-
-        add_response = self.client.post(
-            reverse(
-                "retail_cart:add_customer_owned_frame"
-            ),
-            {
-                "prescription_id": (
-                    self.approved_prescription.pk
-                ),
-                "completion_choice": (
-                    CustomerOwnedFrameService
-                    .CompletionChoice.SEND_LENSES_ONLY
-                ),
-                "frame_handling": (
-                    CustomerOwnedFrameService
-                    .FrameHandling.NOT_REQUIRED
-                ),
-            },
-        )
-
-        self.assertEqual(add_response.status_code, 201)
-
-        item_id = add_response.json()["mutation"]["item_id"]
-
-        response = self.client.post(
-            reverse(
-                "retail_cart:configure_customer_owned_frame",
-                kwargs={"item_id": item_id},
-            ),
-            {
-                "lens_id": self.lens.pk,
-                "coating_ids": [str(self.coating.pk)],
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-        item = response.json()["cart"]["items"][0]
-
-        self.assertEqual(
-            item["customer_owned_frame_service"]["state"],
-            "configured",
-        )
-        self.assertEqual(
-            item["current_unit_price_including_gst"],
-            "1000.00",
-        )
-        self.assertTrue(item["is_non_refundable"])
+        response = self.client.post("/backend/cart/items/customer-owned-frame/", {
+            "prescription_id": self.approved_prescription.pk,
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(CustomerOwnedFrameService.objects.exists())
 
     def test_nonstandard_quantity_cannot_be_updated(self):
         self.client.force_login(self.user)

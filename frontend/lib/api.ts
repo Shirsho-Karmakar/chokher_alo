@@ -37,10 +37,29 @@ function cookie(name: string) {
   return found ? decodeURIComponent(found.split("=").slice(1).join("=")) : null;
 }
 
+// Include body reading in the deadline. Never automatically repeat a mutation:
+// a timed-out add may already have committed, so the customer must check the bag.
+async function fetchApi(url: string, init: RequestInit) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    const body = await response.text();
+    return { response, body };
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new ApiError("This is taking longer than expected. Check your bag before trying again.", "request_timeout", 408);
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 async function ensureCsrf() {
   if (typeof window === "undefined" || cookie("csrftoken")) return;
   if (!csrfPromise) {
-    csrfPromise = fetch(`${API_PREFIX}/auth/csrf/`, {
+    csrfPromise = fetchApi(`${API_PREFIX}/auth/csrf/`, {
       method: "GET",
       credentials: "include",
       cache: "no-store"
@@ -56,7 +75,7 @@ async function refreshCsrf() {
 
   document.cookie = "csrftoken=; Max-Age=0; path=/; SameSite=Lax";
 
-  await fetch(`${API_PREFIX}/auth/csrf/`, {
+  await fetchApi(`${API_PREFIX}/auth/csrf/`, {
     method: "GET",
     credentials: "include",
     cache: "no-store"
@@ -73,7 +92,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
     if (token) headers.set("X-CSRFToken", token);
   }
 
-  const response = await fetch(`${API_PREFIX}${path}`, {
+  const { response, body } = await fetchApi(`${API_PREFIX}${path}`, {
     ...init,
     headers,
     credentials: "include",
@@ -116,7 +135,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
     throw new ApiError("The server did not return JSON.", "non_json_response", response.status);
   }
 
-  const payload = (await response.json()) as T | ApiErrorPayload;
+  const payload = JSON.parse(body) as T | ApiErrorPayload;
   if (!response.ok || (typeof payload === "object" && payload && "ok" in payload && payload.ok === false)) {
     const errorPayload = payload as ApiErrorPayload;
     if (response.status === 401 || errorPayload.error?.code === "authentication_required") {
@@ -282,6 +301,11 @@ export async function configurePoweredItem(itemId: number, lensId: number, coati
     lens_id: lensId,
     coating_ids: coatingIds
   });
+}
+
+export async function getCartCount() {
+  const data = await request<{ ok: true; item_count: number }>("/cart/summary/");
+  return data.item_count;
 }
 
 export async function getCart() {

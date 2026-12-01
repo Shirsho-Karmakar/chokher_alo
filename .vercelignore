@@ -1,0 +1,17 @@
+.git/
+.vercel/
+.agents/
+.codex/
+.aws/
+.env*
+.venv/
+**/__pycache__/
+*.pyc
+*.log
+*.before_*
+media/
+staticfiles/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

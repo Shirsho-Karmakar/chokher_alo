@@ -18,7 +18,7 @@ test("rejected bag reads clear a stale login without a refresh loop", async ({ p
     ok: true, authenticated: true, account_mode: "retail", wholesale: null,
     user: { id: 101, first_name: "Test", last_name: "Customer", phone_number: null, email: null, phone_verified: true },
   } }));
-  await page.route("**/backend/cart/", route => {
+  await page.route("**/backend/cart/summary/", route => {
     reads++;
     return route.fulfill({ status: 401, json: { ok: false, error: { code: "authentication_required", message: "Sign in to continue." } } });
   });
@@ -74,4 +74,47 @@ test("a rejected add shows an error and permits a retry", async ({ page }) => {
   await page.getByRole("button", { name: /^Add to bag/ }).click();
   await page.waitForURL("**/cart");
   await expect(page.locator(".cart-items")).toContainText("Migration Classic Frame");
+});
+
+test("a busy cart shows a retry action and recovers", async ({ page }) => {
+  await login(page);
+  let reads = 0;
+  await page.route("**/backend/cart/", async route => {
+    if (++reads === 1) await route.fulfill({ status: 503, json: {
+      ok: false, error: { code: "cart_busy", message: "Your bag is busy. Please try again in a few seconds." },
+    } });
+    else await route.continue();
+  });
+  await page.goto("/cart");
+  await expect(page.getByRole("alert")).toContainText("Your bag is busy.");
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.locator(".summary-card")).toBeVisible();
+  expect(reads).toBe(2);
+});
+
+test("a hung add times out without automatically submitting it again", async ({ page }) => {
+  await login(page);
+  await page.clock.install();
+  let posts = 0;
+  await page.route("**/backend/cart/items/standard/", () => { posts++; });
+  await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await expect.poll(() => posts).toBe(1);
+  await expect(page.getByRole("button", { name: /^Adding/ })).toBeDisabled();
+  await page.clock.fastForward(20001);
+  await expect(page.getByRole("alert")).toContainText("Check your bag before trying again.");
+  await expect(page.getByRole("button", { name: /^Add to bag/ })).toBeEnabled();
+  expect(posts).toBe(1);
+});
+
+test("a hung bag load ends with a retry action", async ({ page }) => {
+  await login(page);
+  await page.clock.install();
+  let reads = 0;
+  await page.route("**/backend/cart/", () => { reads++; });
+  await page.goto("/cart");
+  await expect.poll(() => reads).toBe(1);
+  await page.clock.fastForward(20001);
+  await expect(page.getByRole("alert")).toContainText("taking longer than expected");
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  expect(reads).toBe(1);
 });

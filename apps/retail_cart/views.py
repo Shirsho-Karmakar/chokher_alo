@@ -3,6 +3,8 @@ from decimal import Decimal
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
+from django.db.models import Sum
+from django.views.decorators.cache import never_cache
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
@@ -102,6 +104,10 @@ def _cart_error_response(exc):
 
     status = 409 if exc.code in conflict_codes else 400
 
+    if exc.code == "cart_busy":
+        response = _error_response(code=exc.code, message=str(exc), status=503)
+        response["Retry-After"] = "2"
+        return response
     return _error_response(
         code=exc.code,
         message=str(exc),
@@ -402,7 +408,9 @@ def _cart_response(
     if mutation is not None:
         payload["mutation"] = mutation
 
-    return JsonResponse(payload, status=status)
+    response = JsonResponse(payload, status=status)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _refresh_response(
@@ -436,6 +444,17 @@ def _owned_open_item(*, user, item_id):
         cart__user=user,
         cart__status=RetailCart.Status.OPEN,
     )
+
+
+@login_required
+@require_GET
+@never_cache
+def cart_summary(request):
+    # Navigation needs only a badge, not a write transaction or price refresh.
+    count = RetailCartItem.objects.filter(
+        cart__user=request.user, cart__status=RetailCart.Status.OPEN,
+    ).aggregate(quantity=Sum("quantity"))["quantity"] or 0
+    return JsonResponse({"ok": True, "item_count": count})
 
 
 @login_required

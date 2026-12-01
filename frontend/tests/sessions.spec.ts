@@ -52,7 +52,7 @@ const anonymous: SessionStatus = { ok: true, authenticated: false, account_mode:
 async function mockAccount(page: Page) {
   const state = { session: customer(), offline: false };
   await page.route("**/backend/auth/session/", route => state.offline ? route.abort() : route.fulfill({ json: state.session }));
-  await page.route("**/backend/cart/", route => route.fulfill({ json: { ok: true, cart: { items: [] } } }));
+  await page.route("**/backend/cart/summary/", route => route.fulfill({ json: { ok: true, item_count: 0 } }));
   await page.route("**/backend/catalogue/stock-alerts/", route => route.fulfill({ json: { ok: true, alerts: [] } }));
   await page.route("**/backend/locations/addresses/", route => route.fulfill({ json: { ok: true, addresses: [{
     id: 1, label: "Home", recipient_name: state.session.user?.id === 101 ? "First customer" : "Second customer",
