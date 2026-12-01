@@ -1,7 +1,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, getPhoneLoginConfig, requestRetailOtp, requestWholesaleOtp, verifyRetailOtp, verifyWholesaleOtp } from "@/lib/api";
-import PhoneEmailLogin from "./PhoneEmailLogin";
+import PhoneEmailLogin, { PhoneVerificationLoading } from "./PhoneEmailLogin";
 import type { RetailAuthAction } from "@/lib/api";
 
 function safeNext(value: string | null, fallback: string) {
@@ -22,7 +22,7 @@ export default function PhoneLogin({ wholesale = false, authAction = "login" }: 
     return () => { active = false; };
   }, [retry]);
   if (error) return <div role="alert" className="form-message">Sign in could not load. <button type="button" className="text-button" onClick={() => setRetry(value => value + 1)}>Try again</button></div>;
-  if (enabled === null) return <p role="status" className="helper">Loading sign in…</p>;
+  if (enabled === null) return <PhoneVerificationLoading/>;
   return enabled ? <PhoneEmailLogin wholesale={wholesale} authAction={authAction}/> : <LegacyPhoneLogin wholesale={wholesale} authAction={authAction}/>;
 }
 

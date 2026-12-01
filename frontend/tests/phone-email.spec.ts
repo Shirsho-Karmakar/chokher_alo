@@ -145,3 +145,74 @@ test("Phone.Email registration opens immediately after switching from login", as
   expect(mocked.actions).toEqual(["login", "signup"]);
   expect(mocked.starts).toBe(2);
 });
+
+for (const path of ["/login", "/signup"]) {
+  test(`Phone.Email ${path} shows a clean placeholder while its script loads`, async ({ page }) => {
+    await mockPhoneEmail(page);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route("https://www.phone.email/sign_in_button_v1.js", async route => {
+      await pending;
+      await route.fallback();
+    });
+    try {
+      await page.goto(path, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("status")).toHaveText("Loading phone verification…");
+      const frame = page.locator('iframe[title="Phone verification"]');
+      await expect(frame).toHaveCSS("opacity", "0");
+      await expect(frame).toHaveAttribute("inert", "");
+      await expect(frame).toHaveAttribute("aria-hidden", "true");
+      // A message from the page itself cannot reveal an unfinished widget.
+      await page.evaluate(() => window.postMessage({ type: "chokher-alo:phone-email-ready" }, window.location.origin));
+      await expect(frame).toHaveCSS("opacity", "0");
+      release();
+      const label = path === "/login" ? "Log in with phone" : "Sign in with phone";
+      await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: label })).toBeVisible();
+      await expect(frame).toHaveCSS("opacity", "1");
+      await expect(frame).not.toHaveAttribute("inert", "");
+      await expect(page.getByRole("status")).toHaveCount(0);
+    } finally { release(); }
+  });
+}
+
+test("Phone.Email hides partial button content until the provider finishes rendering", async ({ page }) => {
+  await mockPhoneEmail(page);
+  await page.route("https://www.phone.email/sign_in_button_v1.js", route => route.fulfill({ contentType: "application/javascript", body: `
+    const container = document.querySelector('.pe_signin_button');
+    container.innerHTML = '<button>Partial widget output</button>';
+  ` }));
+  await page.goto("/login");
+  const iframe = page.locator('iframe[title="Phone verification"]');
+  await expect(page.getByRole("status")).toHaveText("Loading phone verification…");
+  await expect(iframe).toHaveCSS("opacity", "0");
+  const widgetFrame = page.frameLocator('iframe[title="Phone verification"]');
+  await expect(widgetFrame.locator("button")).toHaveText("Partial widget output");
+  const content = await (await iframe.elementHandle())!.contentFrame();
+  await content!.evaluate(() => {
+    document.querySelector("button")!.innerHTML = '<span id="btn_ph_login_text">Sign in with phone</span>';
+    document.querySelector<HTMLElement>(".pe_signin_button")!.style.visibility = "hidden";
+  });
+  await expect(iframe).toHaveCSS("opacity", "0");
+  await content!.evaluate(() => { document.querySelector<HTMLElement>(".pe_signin_button")!.style.visibility = "visible"; });
+  await expect(iframe).toHaveCSS("opacity", "1");
+  await expect(widgetFrame.getByRole("button", { name: "Log in with phone" })).toBeVisible();
+});
+
+test("Phone.Email hides an invalid widget response and offers a fresh retry after timeout", async ({ page }) => {
+  const mocked = await mockPhoneEmail(page);
+  let invalid = true;
+  await page.route("**/test-phone-email-widget", route => invalid
+    ? route.fulfill({ status: 400, contentType: "application/json", body: '{"ok":false,"error":{"code":"phone_email_expired"}}' })
+    : route.fallback());
+  await page.clock.install();
+  await page.goto("/signup");
+  await expect(page.locator('iframe[title="Phone verification"]')).toHaveCSS("opacity", "0");
+  await expect(page.getByRole("status")).toHaveText("Loading phone verification…");
+  await page.clock.fastForward(15001);
+  await expect(page.getByRole("alert")).toContainText("Phone verification is taking too long to load");
+  await expect(page.locator('iframe[title="Phone verification"]')).toHaveCount(0);
+  invalid = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: "Sign in with phone" })).toBeVisible();
+  expect(mocked.starts).toBe(2);
+});

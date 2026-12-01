@@ -11,11 +11,22 @@
   <div class="pe_signin_button" data-client-id="{{ client_id }}" data-button-label="{{ button_label }}"></div>
   <script>
     var widget = document.querySelector('.pe_signin_button');
-    var labelObserver = new MutationObserver(function () {
+    var scriptLoaded = false;
+    var readySent = false;
+    function updateWidget() {
       var text = widget.querySelector('#btn_ph_login_text');
       if (text && text.textContent !== widget.dataset.buttonLabel) text.textContent = widget.dataset.buttonLabel;
-    });
-    labelObserver.observe(widget, {childList: true, subtree: true});
+      if (!readySent && scriptLoaded && text && widget.querySelector('button') && getComputedStyle(widget).visibility === 'visible') {
+        readySent = true;
+        window.parent.postMessage({type: "chokher-alo:phone-email-ready"}, window.location.origin);
+      }
+    }
+    var labelObserver = new MutationObserver(updateWidget);
+    labelObserver.observe(widget, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+    function phoneEmailScriptLoaded() {
+      scriptLoaded = true;
+      updateWidget();
+    }
     function phoneEmailListener(userObj) {
       if (userObj && typeof userObj.user_json_url === "string") {
         window.parent.postMessage({type: "chokher-alo:phone-email", userJsonUrl: userObj.user_json_url}, window.location.origin);
@@ -25,6 +36,6 @@
       window.parent.postMessage({type: "chokher-alo:phone-email-error"}, window.location.origin);
     }
   </script>
-  <script src="https://www.phone.email/sign_in_button_v1.js" async onerror="phoneEmailScriptFailed()"></script>
+  <script src="https://www.phone.email/sign_in_button_v1.js" async onload="phoneEmailScriptLoaded()" onerror="phoneEmailScriptFailed()"></script>
 </body>
 </html>
