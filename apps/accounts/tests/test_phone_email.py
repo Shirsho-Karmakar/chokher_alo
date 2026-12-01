@@ -10,7 +10,7 @@ from django.urls import reverse
 from apps.accounts.models import PhoneEmailVerificationReceipt
 from apps.accounts.phone_email import (
     InvalidPhoneEmailVerification, PhoneEmailUnavailable,
-    verified_phone_number,
+    verified_phone_number, verified_identity, PhoneEmailIdentity,
 )
 from apps.wholesale.models import WholesaleAccount
 
@@ -49,6 +49,29 @@ class PhoneEmailProviderTests(SimpleTestCase):
         self.assertIsNone(handler.redirect_request(None, None, 302, "", {}, "http://127.0.0.1"))
 
     @patch("apps.accounts.phone_email.build_opener")
+    def test_reads_and_normalizes_names_from_provider_identity(self, opener):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({
+            **IDENTITY, "user_first_name": "  Ananya  ", "user_last_name": " Roy   Chowdhury ",
+        }).encode()
+        identity = verified_identity(RESULT_URL)
+        self.assertEqual(identity, PhoneEmailIdentity("+919876543210", "Ananya", "Roy Chowdhury"))
+        self.assertEqual(identity.full_name, "Ananya Roy Chowdhury")
+
+    @patch("apps.accounts.phone_email.build_opener")
+    def test_optional_or_invalid_provider_names(self, opener):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        for names in ({}, {"user_first_name": None, "user_last_name": ""}):
+            response.read.return_value = json.dumps({**IDENTITY, **names}).encode()
+            self.assertEqual(verified_identity(RESULT_URL).full_name, "")
+        for name in (["Ananya"], {"name": "Ananya"}, 42, False, "A" * 151, "Ananya\x00Roy"):
+            response.read.return_value = json.dumps({**IDENTITY, "user_first_name": name}).encode()
+            with self.subTest(name=name), self.assertRaises(InvalidPhoneEmailVerification):
+                verified_identity(RESULT_URL)
+
+    @patch("apps.accounts.phone_email.build_opener")
     def test_rejects_invalid_identities_and_malformed_payloads(self, opener):
         response = opener.return_value.open.return_value.__enter__.return_value
         response.status = 200
@@ -79,7 +102,7 @@ class PhoneEmailProviderTests(SimpleTestCase):
 @override_settings(PHONE_EMAIL_CLIENT_ID="11801880840478663699")
 class PhoneEmailLoginTests(TestCase):
     def setUp(self):
-        self.provider = patch("apps.accounts.views.verified_phone_number", return_value="+919876543210").start()
+        self.provider = patch("apps.accounts.views.verified_identity", return_value=PhoneEmailIdentity("+919876543210", "Ananya", "Roy Chowdhury")).start()
         self.addCleanup(patch.stopall)
 
     def start(self, client=None, wholesale=False, action=None):
@@ -93,7 +116,7 @@ class PhoneEmailLoginTests(TestCase):
         attempt = attempt or self.start(client, wholesale)
         return client.post(reverse("wholesale:phone_email_verify" if wholesale else "accounts:phone_email_verify"), {
             "attempt_token": attempt["attempt_token"], "user_json_url": RESULT_URL,
-            "full_name": "  Ananya   Roy Chowdhury  ", **extra,
+            **extra,
         })
 
     def test_retail_creates_verified_customer_and_normalizes_name(self):
@@ -109,6 +132,23 @@ class PhoneEmailLoginTests(TestCase):
         receipt = PhoneEmailVerificationReceipt.objects.get()
         self.assertEqual(receipt.pk, hashlib.sha256(RESULT_URL.encode()).hexdigest())
         self.assertNotIn(RESULT_URL, str(dict(self.client.session)))
+
+    @patch("apps.accounts.phone_email.build_opener")
+    def test_signup_saves_name_from_the_fetched_provider_response(self, opener):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({
+            **IDENTITY, "user_first_name": "  অনন্যা ", "user_last_name": " রায়  চৌধুরী ",
+        }).encode()
+        with patch("apps.accounts.views.verified_identity", wraps=verified_identity):
+            result = self.verify(attempt=self.start(action="signup"), full_name="Browser replacement")
+        self.assertEqual(result.status_code, 200)
+        user = get_user_model().objects.get()
+        self.assertEqual(user.get_full_name(), "অনন্যা রায় চৌধুরী")
+        session = self.client.get(reverse("accounts:session")).json()
+        self.assertEqual(session["user"]["first_name"], "অনন্যা")
+        self.assertEqual(session["user"]["last_name"], "রায় চৌধুরী")
+        opener.return_value.open.assert_called_once()
 
     def test_reuses_existing_user(self):
         user = get_user_model().objects.create_user(username="existing", phone_number="+919876543210")
@@ -142,11 +182,11 @@ class PhoneEmailLoginTests(TestCase):
         self.assertEqual(user.first_name, "Original")
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    def test_signup_requires_name_even_if_callback_changes_action(self):
+    def test_signup_uses_provider_name_even_if_callback_changes_action(self):
         response = self.verify(attempt=self.start(action="signup"), full_name="", auth_action="login")
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["error"]["code"], "invalid_name")
-        self.provider.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_user_model().objects.get().get_full_name(), "Ananya Roy Chowdhury")
+        self.provider.assert_called_once_with(RESULT_URL)
 
     def test_widget_label_matches_the_attempt_action(self):
         response = self.client.get(self.start(action="login")["widget_url"])
@@ -214,11 +254,31 @@ class PhoneEmailLoginTests(TestCase):
         self.assertEqual(self.verify(user_json_url=RESULT_URL.replace("123", "456")).status_code, 403)
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    def test_retail_name_is_required_before_contacting_provider(self):
-        for name in ("", "  ", "A" * 151):
-            self.assertEqual(self.verify(full_name=name).status_code, 400)
-        self.provider.assert_not_called()
-        self.assertFalse(PhoneEmailVerificationReceipt.objects.exists())
+    def test_browser_name_cannot_override_provider_profile(self):
+        response = self.verify(full_name="Forged name " * 30)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_user_model().objects.get().get_full_name(), "Ananya Roy Chowdhury")
+        self.provider.assert_called_once_with(RESULT_URL)
+
+    def test_missing_provider_names_do_not_block_phone_verification(self):
+        self.provider.return_value = PhoneEmailIdentity("+919876543210")
+        response = self.verify(attempt=self.start(action="signup"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_user_model().objects.get().get_full_name(), "")
+
+    def test_provider_name_fills_a_legacy_account_without_a_saved_name(self):
+        user = get_user_model().objects.create_user(username="unnamed", phone_number="+919876543210")
+        response = self.verify(attempt=self.start(action="login"))
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.get_full_name(), "Ananya Roy Chowdhury")
+
+    def test_missing_provider_name_does_not_clear_an_existing_name(self):
+        user = get_user_model().objects.create_user(username="named", phone_number="+919876543210", first_name="Original", last_name="Customer")
+        self.provider.return_value = PhoneEmailIdentity("+919876543210")
+        self.assertEqual(self.verify().status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.get_full_name(), "Original Customer")
 
     def test_result_cannot_be_replayed_in_another_session(self):
         self.assertEqual(self.verify().status_code, 200)

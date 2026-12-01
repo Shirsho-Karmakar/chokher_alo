@@ -1,6 +1,7 @@
 """Fetch the verified identity for Phone.Email's user_json_url widget flow."""
 import json
 import re
+from dataclasses import dataclass
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -18,6 +19,17 @@ class InvalidPhoneEmailVerification(Exception):
 
 class PhoneEmailUnavailable(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class PhoneEmailIdentity:
+    phone_number: str
+    first_name: str = ""
+    last_name: str = ""
+
+    @property
+    def full_name(self):
+        return " ".join(part for part in (self.first_name, self.last_name) if part)
 
 
 class _NoRedirects(HTTPRedirectHandler):
@@ -45,7 +57,7 @@ def validated_result_url(value):
     return value
 
 
-def verified_phone_number(result_url):
+def verified_identity(result_url):
     result_url = validated_result_url(result_url)
     request = Request(result_url, headers={"Accept": "application/json"})
     try:
@@ -80,6 +92,24 @@ def verified_phone_number(result_url):
             raise ValueError
         if not re.fullmatch(r"[6-9][0-9]{9}", number):
             raise ValueError
-        return normalize_indian_phone_number("+91" + number)
+        names = []
+        for field in ("user_first_name", "user_last_name"):
+            value = payload.get(field, "")
+            if value is None:
+                value = ""
+            if not isinstance(value, str):
+                raise ValueError
+            names.append(" ".join(value.split()))
+        full_name = " ".join(part for part in names if part)
+        if len(full_name) > 150 or any(ord(character) < 32 for character in full_name):
+            raise ValueError
+        return PhoneEmailIdentity(
+            phone_number=normalize_indian_phone_number("+91" + number),
+            first_name=names[0], last_name=names[1],
+        )
     except (ValueError, TypeError, KeyError, InvalidPhoneNumber):
         raise InvalidPhoneEmailVerification from None
+
+
+def verified_phone_number(result_url):
+    return verified_identity(result_url).phone_number

@@ -19,7 +19,10 @@ Phone.Email instead of the legacy OTP UI. `POST /auth/phone-email/start/` and
 `POST /wholesale/auth/phone-email/start/` create browser/portal-bound attempts
 valid for ten minutes and return an `attempt_token` and same-origin `widget_url`.
 The widget forwards its `user_json_url` to React; React posts it with the attempt
-token and retail `full_name` to the corresponding `phone-email/verify/` endpoint.
+token to the corresponding `phone-email/verify/` endpoint. The backend reads
+`user_first_name` and `user_last_name` from the same verified provider response;
+Phone.Email signup has no separate website name form and ignores a browser
+`full_name` value.
 Django accepts only HTTPS `user.phone.email/user_*.json` results, rejects redirects,
 checks the Indian number server-side and consumes each result once across sessions.
 The verification URL is a bearer credential: never log it or display it. Successful
@@ -33,11 +36,13 @@ attempt, so this integration cannot guarantee fresh SMS verification per login
 without additional provider support.
 
 Retail `/signup` (labelled **Sign in**) submits `auth_action=signup`; `/login`
-(labelled **Log in**) submits `auth_action=login`. Registration requires
-`full_name`, normalizes whitespace, limits the result to 150 characters and
-rejects an existing phone account after verification. Login requires an existing
-account, does not require a name and preserves the saved name. For Phone.Email,
-the action is bound to the browser's start attempt and cannot be changed by the
+(labelled **Log in**) submits `auth_action=login`. Registration rejects an
+existing phone account after verification. Phone.Email names are normalized and
+limited to 150 characters; missing provider names do not block phone verification
+or clear an existing name. Login requires an existing account and preserves saved
+names, filling an unnamed profile when a provider name is available. The legacy
+OTP flow still collects `full_name` on signup when Phone.Email is disabled.
+For Phone.Email, the action is bound to the browser's start attempt and cannot be changed by the
 verification callback. For the legacy OTP flow, send the action alongside
 `challenge_id` and `code`. Older API clients which omit the action retain the
 combined flow; the storefront always sends an explicit action. Wholesale keeps

@@ -77,8 +77,8 @@ policy.
 ## Phone.Email login
 
 Customer access has separate pages: `/signup` is labelled **Sign in** for new
-customers and collects their full name; `/login` is labelled **Log in** for
-registered customers and retains their saved name. Both pages link to each
+customers and uses the name returned by Phone.Email; `/login` is labelled
+**Log in** for registered customers and retains their saved name. Both pages link to each
 other and keep the original checkout/account destination. Account existence is
 checked only after phone verification. Registration rejects existing accounts;
 login never creates an unknown account.
@@ -91,8 +91,13 @@ domain restrictions are enabled. No frontend environment variable or secret
 API key is needed. The manual `config.settings.preview` profile also reads
 this setting; automated tests keep real SMS disabled.
 
-Django fetches the provider's verified identity over HTTPS and retains existing
-accounts, retail names, wholesale approval and independent admin sessions.
+Django fetches the provider's verified identity over HTTPS and uses its
+`user_first_name` and `user_last_name` fields for new retail customers. The
+website does not ask for the name again or accept a browser-supplied replacement.
+Logins retain saved names and fill an unnamed profile when the provider supplies
+a name. Older provider profiles without names can still verify their phone;
+the existing Customer/profile-icon fallback remains available. Wholesale
+approval and independent admin sessions are preserved.
 Consumed verification URLs are recorded only as hashes to prevent replay. The
 widget runs in a same-origin frame so its global handlers are cleaned up when
 navigating. The legacy OTP UI remains available when the Client ID is empty.

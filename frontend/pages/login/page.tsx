@@ -13,7 +13,7 @@ export default function LoginPage({ registration = false }: { registration?: boo
         <Link className={`btn ${registration ? "ghost" : "primary"}`} to={`/login${suffix}`} aria-current={!registration ? "page" : undefined}>Log in</Link>
       </nav>
       <h2>{registration ? "Create your account" : "Log in to your account"}</h2>
-      <p>{registration ? "Enter your full name, then verify your Indian mobile number." : "Verify the mobile number already registered with your account."}</p>
+      <p>{registration ? "Verify your Indian mobile number to create your account." : "Verify the mobile number already registered with your account."}</p>
       <PhoneLogin key={registration ? "signup" : "login"} authAction={registration ? "signup" : "login"}/>
       <p className="auth-switch-prompt">{registration ? <>Already have an account? <Link to={`/login${suffix}`}>Log in.</Link></> : <>Not registered yet? <Link to={`/signup${suffix}`}>Sign in.</Link></>}</p>
       <div className="auth-note">By continuing, you agree to phone verification for your account.</div>

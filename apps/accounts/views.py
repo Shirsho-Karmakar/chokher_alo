@@ -25,7 +25,7 @@ from apps.accounts.phone_email import (
     InvalidPhoneEmailVerification,
     PhoneEmailUnavailable,
     validated_result_url,
-    verified_phone_number,
+    verified_identity,
 )
 from apps.accounts.otp.exceptions import (
     InvalidPhoneNumber,
@@ -215,7 +215,9 @@ def _complete_phone_login(request, *, phone_number, create_wholesale_account, cu
             status=403,
         )
 
-    if not create_wholesale_account and auth_action != "login":
+    if not create_wholesale_account and customer_name and (
+        auth_action != "login" or not user.get_full_name().strip()
+    ):
         first_name, _, last_name = customer_name.partition(" ")
         user.first_name = first_name
         user.last_name = last_name
@@ -344,15 +346,12 @@ def verify_phone_email(request, wholesale=False):
     if not attempt:
         return _error_response(code="phone_email_expired", message="Restart phone verification.", status=400)
     auth_action = attempt.get("auth_action", "auto")
-    customer_name = " ".join(request.POST.get("full_name", "").split())
-    if not wholesale and auth_action != "login" and (not customer_name or len(customer_name) > 150):
-        return _error_response(code="invalid_name", message="Enter your full name (up to 150 characters).", status=400)
     try:
         result_url = validated_result_url(request.POST.get("user_json_url"))
         digest = hashlib.sha256(result_url.encode("utf-8")).hexdigest()
         if PhoneEmailVerificationReceipt.objects.filter(pk=digest).exists():
             return _error_response(code="phone_email_used", message="Verify your phone again to sign in.", status=409)
-        phone_number = verified_phone_number(result_url)
+        identity = verified_identity(result_url)
     except InvalidPhoneEmailVerification:
         return _error_response(code="phone_email_invalid", message="Phone verification was invalid. Please try again.", status=400)
     except PhoneEmailUnavailable:
@@ -364,8 +363,8 @@ def verify_phone_email(request, wholesale=False):
             # sessions/workers. Never persist the verification URL itself.
             PhoneEmailVerificationReceipt.objects.create(result_digest=digest)
             response = _complete_phone_login(
-                request, phone_number=phone_number, create_wholesale_account=wholesale,
-                customer_name=customer_name,
+                request, phone_number=identity.phone_number, create_wholesale_account=wholesale,
+                customer_name=identity.full_name,
                 auth_action=auth_action,
             )
     except IntegrityError:

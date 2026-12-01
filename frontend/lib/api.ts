@@ -214,10 +214,10 @@ export async function startPhoneEmail(wholesale: boolean, authAction?: RetailAut
   return result;
 }
 
-export async function verifyPhoneEmail(wholesale: boolean, attemptToken: string, userJsonUrl: string, fullName: string) {
+export async function verifyPhoneEmail(wholesale: boolean, attemptToken: string, userJsonUrl: string) {
   const result = await postForm<{ ok: true; phone_number: string; redirect_url: string }>(
     wholesale ? "/wholesale/auth/phone-email/verify/" : "/auth/phone-email/verify/",
-    { attempt_token: attemptToken, user_json_url: userJsonUrl, full_name: fullName },
+    { attempt_token: attemptToken, user_json_url: userJsonUrl },
     // A provider result can only be consumed once, including when the verified
     // account is forbidden. Don't replay this POST on an application-level 403.
     false,

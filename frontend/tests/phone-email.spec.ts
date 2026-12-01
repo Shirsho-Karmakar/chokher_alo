@@ -48,7 +48,7 @@ async function mockPhoneEmail(page: Page, options: { failScript?: boolean; failV
     const challenge = await sent.json();
     const verified = await page.request.post(`${prefix}/phone/verify/`, {
       headers,
-      form: { challenge_id: challenge.challenge_id, code: challenge.development_otp, full_name: verifications.at(-1)!.full_name || "", auth_action: action },
+      form: { challenge_id: challenge.challenge_id, code: challenge.development_otp, full_name: action === "signup" ? "Phone Customer" : "", auth_action: action },
     });
     return route.fulfill({ status: verified.status(), json: await verified.json() });
   });
@@ -58,14 +58,16 @@ async function mockPhoneEmail(page: Page, options: { failScript?: boolean; failV
 test("Phone.Email registration creates a session and returns to checkout", async ({ page }) => {
   const mocked = await mockPhoneEmail(page);
   await page.goto("/signup?next=%2Fcheckout");
-  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
-  await page.getByLabel("Full name", { exact: true }).fill("  Phone   Customer  ");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
   await page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: "Sign in with phone" }).click();
   await page.waitForURL("**/checkout");
-  expect(mocked.verifications).toEqual([{ attempt_token: "attempt-1", user_json_url: resultUrl, full_name: "Phone Customer" }]);
+  expect(mocked.verifications).toEqual([{ attempt_token: "attempt-1", user_json_url: resultUrl }]);
   expect(mocked.actions).toEqual(["signup"]);
-  expect((await (await page.request.get("/backend/auth/session/")).json()).account_mode).toBe("retail");
+  const session = await (await page.request.get("/backend/auth/session/")).json();
+  expect(session.account_mode).toBe("retail");
+  expect(session.user.first_name).toBe("Phone");
+  expect(session.user.last_name).toBe("Customer");
 });
 
 test("Phone.Email wholesale login retains the trade session", async ({ page }) => {
@@ -97,7 +99,7 @@ test("customer access buttons and account prompts preserve the destination", asy
   await page.locator(".auth-switch-prompt").getByRole("link", { name: "Sign in." }).click();
   await expect(page).toHaveURL(/\/signup\?next=%2Fcheckout$/);
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-  await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveCount(0);
   await expect(page.locator(".auth-switch-prompt")).toHaveText("Already have an account? Log in.");
   await expect(page.getByRole("navigation", { name: "Customer access" }).getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("aria-current", "page");
   await page.locator(".auth-switch-prompt").getByRole("link", { name: "Log in." }).click();
@@ -133,15 +135,13 @@ test("Phone.Email forbidden accounts show the reason without replaying the resul
   expect(mocked.verifications).toHaveLength(1);
 });
 
-test("Phone.Email widget is recreated after changing the retail name", async ({ page }) => {
+test("Phone.Email registration opens immediately after switching from login", async ({ page }) => {
   const mocked = await mockPhoneEmail(page);
-  await page.goto("/signup");
-  await page.getByLabel("Full name", { exact: true }).fill("First Name");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.goto("/login");
+  await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: "Log in with phone" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Customer access" }).getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveCount(0);
   await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: "Sign in with phone" })).toBeVisible();
-  await page.getByRole("button", { name: "Change name" }).click();
-  await page.getByLabel("Full name", { exact: true }).fill("Second Name");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: "Sign in with phone" })).toBeVisible();
+  expect(mocked.actions).toEqual(["login", "signup"]);
   expect(mocked.starts).toBe(2);
 });
