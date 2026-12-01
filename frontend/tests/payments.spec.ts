@@ -17,7 +17,7 @@ async function prepareTestCheckout(page: Page, stubSdk = true) {
   await page.getByPlaceholder("••••••").fill((await (await sent).json()).development_otp);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForURL("**/shop");
-  await expect(page.getByRole("link", { name: "Welcome, Test Customer", exact: true })).toHaveClass(/signed-in/);
+  await expect(page.getByRole("link", { name: "Profile for Test", exact: true })).toHaveClass(/signed-in/);
   await expect(page.locator(".product-card-info").first()).toBeVisible();
   // Each scenario owns its test bag, even when the local smoke DB is reused.
   const cartResponse = await page.request.get("/backend/cart/");

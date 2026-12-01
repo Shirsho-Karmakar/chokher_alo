@@ -21,7 +21,7 @@ import {
 } from "@/lib/api";
 
 import { CART_UPDATED_EVENT } from "@/lib/client-events";
-import { customerName } from "@/lib/customer-name";
+import { customerAvatar } from "@/lib/customer-name";
 
 const anonymousRetailNav = [
   ["Eyeglasses", "/shop?offer_type=frame_only"],
@@ -59,7 +59,7 @@ export default function Header() {
   const [signOutError, setSignOutError] = useState(false);
 
   const wholesaleMode = authenticated && mode === "wholesale";
-  const retailGreeting = authenticated && !wholesaleMode ? `Welcome, ${customerName(session?.user ?? null)}` : null;
+  const retailProfile = authenticated && !wholesaleMode ? customerAvatar(session?.user ?? null) : null;
 
   useEffect(() => {
     let active = true;
@@ -201,12 +201,17 @@ export default function Header() {
             )}
 
             <Link
-              className={`${retailGreeting ? "header-account-link" : "icon-button"} ${authenticated ? "signed-in" : ""}`}
+              className={`${retailProfile ? "header-account-link" : "icon-button"} ${authenticated ? "signed-in" : ""}`}
               to={accountHref}
-              aria-label={retailGreeting || (wholesaleMode ? "Wholesale account" : "Account")}
-              title={retailGreeting || undefined}
+              aria-label={retailProfile ? `Profile for ${retailProfile.firstName}` : (wholesaleMode ? "Wholesale account" : "Account")}
+              title={retailProfile ? `Profile for ${retailProfile.firstName}` : undefined}
             >
-              {retailGreeting ? <span>{retailGreeting}</span> : <UserIcon />}
+              {retailProfile ? <>
+                <span className="header-account-avatar" style={{ backgroundColor: retailProfile.colour }} aria-hidden="true">
+                  {retailProfile.initials || <UserIcon size={17} />}
+                </span>
+                <span className="header-account-name">{retailProfile.firstName}</span>
+              </> : <UserIcon />}
             </Link>
 
             <Link
@@ -289,7 +294,7 @@ export default function Header() {
                 {authenticated
                   ? wholesaleMode
                     ? "Trade account"
-                    : retailGreeting
+                    : retailProfile?.firstName
                   : "Log in"}
                 <span>→</span>
               </Link>

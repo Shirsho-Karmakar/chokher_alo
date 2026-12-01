@@ -68,10 +68,13 @@ async function mockAccount(page: Page) {
 
 test("changing the customer refreshes private data without a page reload", async ({ page }) => {
   const state = await mockAccount(page);
+  const previousColour = await page.locator(".header-account-avatar").evaluate(element => getComputedStyle(element).backgroundColor);
   state.session = customer(102, "+919999999992");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".account-welcome")).toContainText("Welcome, Second Customer");
   await expect(page.locator(".address-name")).toHaveText("Second customer");
+  await expect(page.locator(".header-account-name")).toHaveText("Second");
+  await expect.poll(() => page.locator(".header-account-avatar").evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(previousColour);
   await expect(page.getByText("First customer", { exact: true })).toHaveCount(0);
 });
 
@@ -142,8 +145,13 @@ test("retail names persist, link to the profile, and sign-out requires confirmat
   await page.reload();
   await expect(page.locator(".account-welcome h2")).toHaveText(`Welcome, ${name}`);
   await page.goto("/shop");
-  const greeting = page.getByRole("link", { name: `Welcome, ${name}`, exact: true });
+  const greeting = page.getByRole("link", { name: "Profile for Ananya", exact: true });
   await expect(greeting).toBeVisible();
+  await expect(greeting.locator(".header-account-name")).toHaveText("Ananya");
+  await expect(greeting.locator(".header-account-avatar")).toHaveText("AC");
+  const colour = await greeting.locator(".header-account-avatar").evaluate(element => getComputedStyle(element).backgroundColor);
+  await page.reload();
+  await expect(greeting.locator(".header-account-avatar")).toHaveCSS("background-color", colour);
   await greeting.click();
   await page.waitForURL("**/account");
   await expect(page.locator(".header").getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
@@ -183,9 +191,12 @@ test("legacy accounts and long names remain usable at narrow widths", async ({ p
   state.session.user!.last_name = "";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".account-welcome h2")).toHaveText("Welcome, Customer");
+  await expect(page.locator(".header-account-name")).toHaveText("Customer");
+  await expect(page.locator(".header-account-avatar svg")).toBeVisible();
   state.session.user!.first_name = "A".repeat(150);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".account-welcome h2")).toHaveText(`Welcome, ${"A".repeat(150)}`);
+  await expect(page.locator(".header-account-avatar")).toHaveText("A");
   for (const width of [320, 390, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     const link = page.locator(".header-account-link");

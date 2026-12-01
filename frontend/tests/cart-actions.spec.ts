@@ -28,7 +28,7 @@ test("rejected bag reads clear a stale login without a refresh loop", async ({ p
   // continuously starts more cart reads during this window.
   await page.waitForTimeout(600);
   expect(reads).toBeLessThanOrEqual(2);
-  await expect(page.getByRole("link", { name: "Welcome, Test Customer", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Profile for Test", exact: true })).toHaveCount(0);
   await page.locator(".product-card-info").first().click();
   await page.route("**/backend/cart/items/standard/", route => route.fulfill({ status: 401, json: {
     ok: false, error: { code: "authentication_required", message: "Sign in to continue." },
