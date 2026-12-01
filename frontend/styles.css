@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Lora";
+  src: url("/fonts/lora-latin-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --ink: #08131e;
   --ink-soft: #243240;
@@ -342,7 +350,8 @@ img { display: block; max-width: 100%; }
   align-items: center;
   overflow: hidden;
 }
-.prescription-banner h2 { font-family: inherit; font-size: clamp(20px, 2vw, 26px); line-height: 1.5; font-weight: 500; margin: 0 0 28px; max-width: 640px; }
+.prescription-banner h2, .prescription-introduction { font-family: "Lora", Georgia, serif; font-weight: 400; }
+.prescription-banner h2 { font-size: clamp(20px, 2vw, 26px); line-height: 1.6; margin: 0 0 28px; max-width: 640px; }
 .prescription-steps { display: grid; gap: 12px; }
 .prescription-step { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; padding: 14px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.045); border-radius: 15px; }
 .step-number { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: white; color: var(--navy); font-weight: 850; font-size: 12px; }
@@ -367,7 +376,7 @@ img { display: block; max-width: 100%; }
 .page-hero .display-title { font-size: clamp(50px, 7vw, 86px); }
 .page-hero p { max-width: 680px; color: var(--muted); line-height: 1.7; font-size: 16px; }
 .prescription-page-hero { padding: 40px 0 12px; }
-.prescription-introduction { max-width: 760px; margin: 14px 0 0; font-size: clamp(18px, 2vw, 22px); line-height: 1.55; font-weight: 500; }
+.prescription-introduction { max-width: 760px; margin: 14px 0 0; font-size: clamp(18px, 2vw, 22px); line-height: 1.65; }
 
 .shop-toolbar { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; padding: 18px 0 24px; border-top: 1px solid var(--line); }
 .filter-row { display: flex; flex-wrap: wrap; gap: 9px; }
