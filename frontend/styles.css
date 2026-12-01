@@ -204,14 +204,7 @@ img { display: block; max-width: 100%; }
   line-height: .98;
 }
 .hero h1 { font-size: clamp(58px, 6.3vw, 104px); }
-.hero-copy p {
-  color: var(--ink-soft);
-  font-size: 18px;
-  line-height: 1.65;
-  max-width: 580px;
-  margin: 27px 0 34px;
-}
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 .btn {
   min-height: 48px;
   padding: 0 22px;
@@ -349,8 +342,7 @@ img { display: block; max-width: 100%; }
   align-items: center;
   overflow: hidden;
 }
-.prescription-banner h2 { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(42px, 5vw, 76px); letter-spacing: -.045em; line-height: .98; font-weight: 500; margin: 0 0 22px; max-width: 780px; }
-.prescription-banner p { color: #c9d9de; max-width: 640px; line-height: 1.65; margin: 0 0 30px; }
+.prescription-banner h2 { font-family: inherit; font-size: clamp(20px, 2vw, 26px); line-height: 1.5; font-weight: 500; margin: 0 0 28px; max-width: 640px; }
 .prescription-steps { display: grid; gap: 12px; }
 .prescription-step { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; padding: 14px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.045); border-radius: 15px; }
 .step-number { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: white; color: var(--navy); font-weight: 850; font-size: 12px; }
@@ -549,7 +541,6 @@ img { display: block; max-width: 100%; }
   .product-grid, .loading-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .product-image-wrap { border-radius: 12px; }
   .product-name { font-size: 13px; }
-  .prescription-banner h2 { font-size: 44px; }
   .footer-grid { grid-template-columns: 1fr; gap: 34px; }
   .footer-bottom { flex-direction: column; }
   .shop-toolbar { grid-template-columns: 1fr; }
