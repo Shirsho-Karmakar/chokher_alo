@@ -5,8 +5,7 @@ const items = [
   ["01", "Eyeglasses", "/shop?offer_type=frame_only"],
   ["02", "Sunglasses", "/shop?offer_type=sunglasses"],
   ["03", "Powered lenses", "/prescription"],
-  ["04", "Kids", "/shop?gender=kids"],
-  ["05", "Wholesale", "/wholesale/login"]
+  ["04", "Kids", "/shop?gender=kids"]
 ];
 
 export default function CategoryRail() {

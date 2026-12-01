@@ -23,14 +23,6 @@ import {
 import { CART_UPDATED_EVENT } from "@/lib/client-events";
 import { customerAvatar } from "@/lib/customer-name";
 
-const anonymousRetailNav = [
-  ["Eyeglasses", "/shop?offer_type=frame_only"],
-  ["Sunglasses", "/shop?offer_type=sunglasses"],
-  ["Prescription", "/prescription"],
-  ["Kids", "/shop?gender=kids"],
-  ["Wholesale", "/wholesale/login"]
-] as const;
-
 const retailNav = [
   ["Eyeglasses", "/shop?offer_type=frame_only"],
   ["Sunglasses", "/shop?offer_type=sunglasses"],
@@ -146,11 +138,7 @@ export default function Header() {
     setSigningOut(false);
   }
 
-  const navItems = wholesaleMode
-    ? wholesaleNav
-    : authenticated
-      ? retailNav
-      : anonymousRetailNav;
+  const navItems = wholesaleMode ? wholesaleNav : retailNav;
 
   const accountHref = authenticated
     ? wholesaleMode
@@ -175,7 +163,7 @@ export default function Header() {
 
           <nav className="nav" aria-label="Primary navigation">
             {navItems.map(([label, href]) => (
-              <Link key={label} to={href}>{label}</Link>
+              <Link key={label} to={href}><span className="nav-link-label">{label}</span></Link>
             ))}
           </nav>
 
