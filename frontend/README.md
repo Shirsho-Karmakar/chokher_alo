@@ -110,6 +110,28 @@ Client navigation updates titles/canonical/social metadata. Direct requests get 
 
 ## Production and Vercel
 
+The replacement unified project is `chokher-alo-store`. Deploy from the
+repository root with the Django preset. Python is pinned by `.python-version`,
+and the `vercel` Python SDK is pinned in `requirements.txt`; the build imports
+the private storage adapter to catch SDK incompatibilities before release.
+Production settings accept the exact deployment/branch/production hosts supplied
+by Vercel in addition to explicitly configured custom domains.
+
+The private Blob adapter uses the Python SDK's `BLOB_READ_WRITE_TOKEN` credential.
+When connecting an existing store, include that server-only credential alongside
+`BLOB_STORE_ID`; store-ID-only/OIDC configuration is not sufficient for this
+SDK version. Keep database and private-store credentials scoped to production.
+Before publishing a replacement, verify existing media and a temporary upload:
+
+```bash
+vercel env run --environment production --project chokher-alo-store -- python scripts/verify-hosted.py
+```
+
+This checks schema state, decodes every saved catalogue image, checks any saved
+prescription uploads, and creates/reads/deletes a temporary storage object. It
+does not create customers or send OTPs. Provider popup/SMS and customer sessions
+still need checks against the actual deployment before retiring the old project.
+
 - Use the GitHub repository `Shirsho-Karmakar/chokher_alo`. The Django/Vite and
   customer-authentication changes are on `migration/django-react-vite`; deploy
   that branch as a preview first. Importing only `main` will use the older app.

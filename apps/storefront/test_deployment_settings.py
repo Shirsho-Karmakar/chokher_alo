@@ -21,7 +21,7 @@ class DeploymentSettingsTests(SimpleTestCase):
     def load_settings(self, **values):
         environment = {
             key: value for key, value in os.environ.items()
-            if not key.startswith(("DB_", "DATABASE_", "DJANGO_", "BLOB_", "PHONE_EMAIL_"))
+            if not key.startswith(("DB_", "DATABASE_", "DJANGO_", "BLOB_", "PHONE_EMAIL_", "VERCEL_"))
         }
         environment.update({"DJANGO_SECRET_KEY": "deployment-test-secret", "DJANGO_DEBUG": "False", **values})
         script = """
@@ -39,6 +39,7 @@ print(json.dumps({
     'host': database['HOST'], 'connection_age': database['CONN_MAX_AGE'],
     'debug': production.DEBUG, 'phone_email': production.PHONE_EMAIL_CLIENT_ID,
     'sslmode': database.get('OPTIONS', {}).get('sslmode'),
+    'allowed_hosts': production.ALLOWED_HOSTS,
 }))
 """
         result = subprocess.run(
@@ -57,6 +58,7 @@ print(json.dumps({
             "engine": "django.db.backends.postgresql", "name": "deployment_test",
             "host": "db.example.test", "connection_age": 0, "debug": False,
             "phone_email": "11801880840478663699", "sslmode": "require",
+            "allowed_hosts": ["localhost", "127.0.0.1"],
         })
 
     def test_existing_named_database_configuration_still_boots(self):
@@ -64,3 +66,24 @@ print(json.dumps({
         self.assertEqual(result["name"], "local_test")
         self.assertEqual(result["host"], "127.0.0.1")
         self.assertFalse(result["debug"])
+
+    def test_deployment_hosts_are_explicitly_allowed_without_a_vercel_wildcard(self):
+        result = self.load_settings(
+            DATABASE_URL="postgresql://deployment_test@db.example.test:5432/deployment_test",
+            DJANGO_ALLOWED_HOSTS="shop.example.test",
+            VERCEL_URL="chokher-build-team.vercel.app",
+            VERCEL_BRANCH_URL="chokher-git-main-team.vercel.app",
+            VERCEL_PROJECT_PRODUCTION_URL="chokher-alo-store.vercel.app",
+        )
+        self.assertEqual(result['allowed_hosts'], [
+            'shop.example.test', 'chokher-build-team.vercel.app',
+            'chokher-git-main-team.vercel.app', 'chokher-alo-store.vercel.app',
+        ])
+
+    def test_private_storage_uses_the_installed_pinned_sdk(self):
+        # Import the real package used by config.storage, not a fake API. The
+        # previous production SDK lacked BlobClient despite the local tests passing.
+        from vercel.blob import BlobClient
+        from config.storage import VercelPrivateBlobStorage
+        self.assertTrue(callable(BlobClient))
+        self.assertTrue(issubclass(VercelPrivateBlobStorage, __import__('django.core.files.storage', fromlist=['Storage']).Storage))

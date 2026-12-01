@@ -5,6 +5,9 @@ if [[ "${CHOKHER_ALO_MIGRATE_DATABASE:-}" == "1" && "${VERCEL_ENV:-}" != "produc
   echo "Database migration requires an explicitly requested production deployment." >&2
   exit 1
 fi
+# Import the deployed storage API during the build, rather than discovering an
+# incompatible SDK only when a customer requests an image or uploads a file.
+python -c 'from vercel.blob import BlobClient; from config.storage import VercelPrivateBlobStorage'
 npm --prefix frontend ci --include=dev
 npm --prefix frontend run build
 if [[ "${CHOKHER_ALO_MIGRATE_DATABASE:-}" == "1" ]]; then

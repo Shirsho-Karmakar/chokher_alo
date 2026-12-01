@@ -3,6 +3,13 @@ from .base import *  # noqa: F403,F401
 
 DEBUG = False
 
+# Vercel creates a unique host for each deployment. Trust only the hosts that
+# belong to this deployment plus the explicitly configured customer domains.
+for variable in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    hostname = env(variable, default="").strip()  # noqa: F405
+    if hostname and "/" not in hostname and hostname not in ALLOWED_HOSTS:  # noqa: F405
+        ALLOWED_HOSTS.append(hostname)  # noqa: F405
+
 # Set these through .env when the public domain is known. Keeping the list
 # explicit prevents Django from trusting arbitrary browser origins.
 CSRF_TRUSTED_ORIGINS = env.list(  # noqa: F405
