@@ -30,6 +30,11 @@ const retailNav = [
   ["Kids", "/shop?gender=kids"]
 ] as const;
 
+const anonymousRetailNav = [
+  ...retailNav,
+  ["Wholesale", "/wholesale/login"]
+] as const;
+
 const wholesaleNav = [
   ["Lens catalogue", "/wholesale/catalogue"],
   ["Trade cart", "/wholesale/cart"],
@@ -138,7 +143,7 @@ export default function Header() {
     setSigningOut(false);
   }
 
-  const navItems = wholesaleMode ? wholesaleNav : retailNav;
+  const navItems = wholesaleMode ? wholesaleNav : session?.authenticated === false ? anonymousRetailNav : retailNav;
 
   const accountHref = authenticated
     ? wholesaleMode
