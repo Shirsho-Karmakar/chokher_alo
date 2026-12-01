@@ -99,7 +99,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
   );
   if (!contentType.includes("application/json")) {
     if (redirectedToLogin || response.status === 401) {
-      notifySessionChanged();
+      notifySessionChanged("expired");
       throw new ApiError("Sign in to continue.", "authentication_required", 401);
     }
 
@@ -120,7 +120,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
   if (!response.ok || (typeof payload === "object" && payload && "ok" in payload && payload.ok === false)) {
     const errorPayload = payload as ApiErrorPayload;
     if (response.status === 401 || errorPayload.error?.code === "authentication_required") {
-      notifySessionChanged();
+      notifySessionChanged("expired");
     }
     throw new ApiError(
       errorPayload.error?.message || "Something went wrong.",

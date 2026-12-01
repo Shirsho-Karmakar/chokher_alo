@@ -1,7 +1,7 @@
 import { currentInitialData } from "@/lib/initial-data";
 import { updateMetadata } from "@/lib/metadata";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, addPoweredItem, addStandardItem, configurePoweredItem, createStockAlert, getCompatibleLenses, getPrescriptions, getProduct, publicCatalogueImageUrl } from "@/lib/api";
 import type { Lens, Prescription, ProductDetail } from "@/lib/api-types";
 import { demoEnabled, demoProductDetail } from "@/lib/demo-products";
@@ -16,6 +16,8 @@ export default function ProductClient({ sku, initialPrescriptionId, initialLensI
   const [loading, setLoading] = useState(!product);
   const [message, setMessage] = useState<string | null>(null);
   const [powerFlow, setPowerFlow] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const addInProgress = useRef(false);
 
   useEffect(() => {
     if (sku.startsWith("DEMO-")) { setLoading(false); return; }
@@ -35,7 +37,7 @@ export default function ProductClient({ sku, initialPrescriptionId, initialLensI
   }, [product]);
 
   async function addFrame() {
-    if (!product) return;
+    if (!product || addInProgress.current) return;
     setMessage(null);
     if (product.sku.startsWith("DEMO-")) {
       setMessage("This preview item is for design review only. Add the real product in Django Admin to enable checkout.");
@@ -45,6 +47,8 @@ export default function ProductClient({ sku, initialPrescriptionId, initialLensI
       setMessage(`${product.name} is ${product.status_label.toLowerCase()} and cannot be added to the bag yet.`);
       return;
     }
+    addInProgress.current = true;
+    setAdding(true);
     try {
       await addStandardItem(product.sku, 1);
       notifyCartUpdated();
@@ -54,7 +58,10 @@ export default function ProductClient({ sku, initialPrescriptionId, initialLensI
         window.location.href = `/login?next=${encodeURIComponent(`/product/${product.sku}`)}`;
         return;
       }
-      setMessage(error instanceof ApiError ? error.message : "Could not add this frame.");
+      setMessage(error instanceof ApiError ? error.message : "Could not add this frame. Please try again.");
+    } finally {
+      addInProgress.current = false;
+      setAdding(false);
     }
   }
 
@@ -77,13 +84,13 @@ export default function ProductClient({ sku, initialPrescriptionId, initialLensI
             {product.description && <p style={{color: "var(--ink-soft)", fontSize: 13, lineHeight: 1.65}}>{product.description}</p>}
 
             <div className="product-choice-stack">
-              {product.status === "available" && product.purchase_options.direct_purchase_allowed && <button className="choice-button" onClick={() => void addFrame()}><div><strong>Add to bag</strong><span>Frame only · no prescription needed.</span></div><ArrowIcon size={18}/></button>}
+              {product.status === "available" && product.purchase_options.direct_purchase_allowed && <button type="button" className="choice-button" disabled={adding} aria-busy={adding} onClick={() => void addFrame()}><div><strong>{adding ? "Adding…" : "Add to bag"}</strong><span>Frame only · no prescription needed.</span></div><ArrowIcon size={18}/></button>}
               {product.status === "available" && product.purchase_options.supports_powered_lenses && <button className="choice-button" onClick={() => setPowerFlow(true)}><div><strong>{initialPrescriptionId ? "Add selected prescription lenses" : "Add prescription lenses"}</strong><span>{initialPrescriptionId ? `Prescription #${initialPrescriptionId} is ready for this frame.` : "Use an approved prescription and choose a compatible lens."}</span></div><ArrowIcon size={18}/></button>}
               {product.status !== "available" && <StockAlertButton sku={product.sku} productName={product.name} statusLabel={product.status_label}/>} 
             </div>
 
+            {message && <div className="form-message" role="alert">{message}</div>}
             <PincodeChecker/>
-            {message && <div className="form-message">{message}</div>}
 
             <div className="spec-list">
               <div className="spec-row"><span>Frame type</span><strong>{product.attributes.frame_type?.name || "—"}</strong></div>

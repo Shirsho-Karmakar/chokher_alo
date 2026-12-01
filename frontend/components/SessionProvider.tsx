@@ -48,8 +48,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void refresh(); }, [pathname, refresh]);
   useEffect(() => {
-    const signedOut = () => {
-      // A successful logout is authoritative even if the next request fails.
+    const clearSession = (expired = false) => {
+      // Logout and an authentication rejection invalidate the displayed login.
       // Invalidate in-flight reads so an old response cannot restore the login.
       ++revision.current;
       pending.current = null;
@@ -58,15 +58,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSession(anonymous);
       setLoading(false);
       setError(null);
-      setExpired(false);
+      setExpired(expired);
     };
     const invalidate = (event: Event) => {
-      if (event instanceof CustomEvent && event.detail === "signed_out") signedOut();
+      if (event instanceof CustomEvent && event.detail === "signed_out") clearSession();
+      else if (event instanceof CustomEvent && event.detail === "expired") clearSession(true);
       else void refresh(true);
     };
     const visible = () => { if (document.visibilityState === "visible") void refresh(); };
     const changed = (event: StorageEvent) => {
-      if (event.key === SESSION_STORAGE_KEY && event.newValue?.startsWith("signed_out:")) signedOut();
+      if (event.key === SESSION_STORAGE_KEY && event.newValue?.startsWith("signed_out:")) clearSession();
+      else if (event.key === SESSION_STORAGE_KEY && event.newValue?.startsWith("expired:")) clearSession(true);
       else if (event.key === SESSION_STORAGE_KEY || event.key === null) void refresh(true);
     };
     window.addEventListener(SESSION_CHANGED_EVENT, invalidate);

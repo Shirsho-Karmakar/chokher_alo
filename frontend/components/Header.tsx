@@ -53,6 +53,8 @@ export default function Header() {
   const { session } = useSession();
   const authenticated = session?.authenticated === true;
   const mode = session?.account_mode;
+  const customerId = session?.user?.id;
+  const wholesaleApproved = session?.wholesale?.is_approved === true;
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
 
@@ -64,17 +66,16 @@ export default function Header() {
 
     async function refresh() {
       try {
-        if (!active || !session) { if (active) setCartCount(0); return; }
+        if (!active) return;
 
-        if (!session.authenticated) {
+        if (!authenticated) {
           setCartCount(0);
           return;
         }
 
         try {
           if (
-            session.account_mode === "wholesale" &&
-            session.wholesale?.is_approved
+            mode === "wholesale" && wholesaleApproved
           ) {
             const cart = await getWholesaleCart();
             if (active) {
@@ -85,7 +86,7 @@ export default function Header() {
                 )
               );
             }
-          } else if (session.account_mode === "wholesale") {
+          } else if (mode === "wholesale") {
             if (active) setCartCount(0);
           } else {
             const cart = await getCart();
@@ -117,7 +118,9 @@ export default function Header() {
       window.removeEventListener(CART_UPDATED_EVENT, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [pathname, session]);
+    // Session refreshes return new objects, even for the same customer. Depending
+    // on that object makes a cart 401 -> session refresh -> cart 401 loop.
+  }, [pathname, authenticated, mode, customerId, wholesaleApproved]);
 
   useEffect(() => {
     if (!open) return;
