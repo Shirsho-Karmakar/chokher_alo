@@ -142,6 +142,18 @@ test("retail names persist, link to the profile, and sign-out requires confirmat
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForURL("**/account");
   await expect(page.locator(".account-welcome h2")).toHaveText(`Welcome, ${name}`);
+  await expect(page.getByText("Your Chokher Alo.", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".page-hero")).toHaveCount(0);
+  await expect(page.locator(".account-shortcut h3")).toHaveText(["Orders", "Prescriptions", "Wishlist"]);
+  await expect(page.locator(".account-shortcut-action")).toHaveText(["Track", "Manage", "Saved"]);
+  await expect(page.locator(".account-shortcut p")).toHaveCount(0);
+  for (const card of await page.locator(".account-shortcut").all()) {
+    const sizes = await card.evaluate(element => [
+      parseFloat(getComputedStyle(element.querySelector("h3")!).fontSize),
+      parseFloat(getComputedStyle(element.querySelector(".account-shortcut-action")!).fontSize),
+    ]);
+    expect(sizes[0]).toBeGreaterThan(sizes[1]);
+  }
   await page.reload();
   await expect(page.locator(".account-welcome h2")).toHaveText(`Welcome, ${name}`);
   await page.goto("/shop");

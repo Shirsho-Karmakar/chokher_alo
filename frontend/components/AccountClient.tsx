@@ -72,9 +72,9 @@ export default function AccountClient() {
       <div><div className="eyebrow">Signed in</div><h2>Welcome, {customerName(session.user)}</h2><p>Orders, prescriptions and delivery addresses in one place.</p></div>
     </div>
     <div className="dashboard-grid">
-      <Link to="/account/orders" className="dashboard-card"><div className="category-kicker">Orders</div><div className="metric">Track</div><p>Order status, payment and delivery tracking.</p></Link>
-      <Link to="/prescription" className="dashboard-card"><div className="category-kicker">Prescriptions</div><div className="metric">Manage</div><p>Upload prescriptions and see approved compatible lenses.</p></Link>
-      <Link to="/wishlist" className="dashboard-card"><div className="category-kicker">Wishlist</div><div className="metric">Saved</div><p>Return to frames you liked.</p></Link>
+      <Link to="/account/orders" className="dashboard-card account-shortcut"><h3>Orders</h3><span className="account-shortcut-action">Track</span></Link>
+      <Link to="/prescription" className="dashboard-card account-shortcut"><h3>Prescriptions</h3><span className="account-shortcut-action">Manage</span></Link>
+      <Link to="/wishlist" className="dashboard-card account-shortcut"><h3>Wishlist</h3><span className="account-shortcut-action">Saved</span></Link>
     </div>
     <section className="account-section"><div className="section-heading simple"><div><div className="eyebrow">Delivery</div><h2>Saved addresses</h2><p>West Bengal addresses used during checkout.</p></div></div><AddressBook/></section>
     <section className="account-section"><div className="section-heading simple"><div><div className="eyebrow">Availability</div><h2>Stock alerts</h2><p>Active SMS/email notifications for products you are waiting for.</p></div></div><StockAlertsClient/></section>

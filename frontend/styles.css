@@ -656,6 +656,9 @@ img { display: block; max-width: 100%; }
   .mobile-nav-links a { overflow-wrap: anywhere; }
 }
 .account-section { padding-top: 14px; }
+.account-shortcut { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 128px; }
+.account-shortcut h3 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 28px; line-height: 1.2; font-weight: 500; }
+.account-shortcut-action { color: var(--muted); font-size: 12px; font-weight: 600; }
 .section-heading.simple h2 { margin-top: 0; }
 
 .order-link { transition: transform .18s ease, border-color .18s ease; }
