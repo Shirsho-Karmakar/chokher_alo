@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, submitManualPowers, uploadPrescription } from "@/lib/api";
 import type { Prescription } from "@/lib/api-types";
+import LensArtwork from "./LensArtwork";
 
 function validationMessages(value: unknown): string[] {
   if (!value || typeof value !== "object") return [];
@@ -39,8 +40,8 @@ export default function PowerEntry({ multifocal = false, onSaved }: {
 
   return <div className="power-entry">
     <div className="power-methods" aria-label="How would you like to add power?">
-      <button type="button" className={`choice-button ${mode === "manual" ? "selected" : ""}`} aria-pressed={mode === "manual"} disabled={busy} onClick={() => { setMode("manual"); setErrors([]); }}><div><strong>Enter power manually</strong><span>Enter the values for your right and left eye.</span></div></button>
-      <button type="button" className={`choice-button ${mode === "upload" ? "selected" : ""}`} aria-pressed={mode === "upload"} disabled={busy} onClick={() => { setMode("upload"); setErrors([]); }}><div><strong>Upload prescription</strong><span>Our team will read it and enter the powers for you.</span></div></button>
+      <button type="button" className={`choice-button ${mode === "manual" ? "selected" : ""}`} aria-pressed={mode === "manual"} disabled={busy} onClick={() => { setMode("manual"); setErrors([]); }}><span className="power-method-art"><LensArtwork kind="manual"/></span><div><strong>Enter power manually</strong><span>Enter the values for your right and left eye.</span></div></button>
+      <button type="button" className={`choice-button ${mode === "upload" ? "selected" : ""}`} aria-pressed={mode === "upload"} disabled={busy} onClick={() => { setMode("upload"); setErrors([]); }}><span className="power-method-art"><LensArtwork kind="upload"/></span><div><strong>Upload prescription</strong><span>Our team will read it and enter the powers for you.</span></div></button>
     </div>
     {mode && <form key={mode} onSubmit={submit} className="power-entry-form">
       {mode === "manual" ? <>
