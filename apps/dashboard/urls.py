@@ -12,6 +12,7 @@ urlpatterns = [
     path("orders/<str:number>/", views.order_detail, name="order"),
     path("wholesale/", views.wholesale_accounts, name="wholesale"),
     path("wholesale/<int:pk>/verify/", views.wholesale_verify, name="wholesale_verify"),
+    path("wholesale/<int:pk>/unverify/", views.wholesale_verify, {"unverify": True}, name="wholesale_unverify"),
     path("sections/<slug:section>/", views.section, name="section"),
     path("manage/<slug:resource>/", views.records, name="records"),
     path("manage/<slug:resource>/new/", views.record_edit, name="create"),

@@ -12,7 +12,12 @@
   <td data-label="Customer">{{ account.user.get_full_name|default:'Customer' }}</td>
   <td data-label="Status"><span class="badge {{ account.status }}">{% if account.is_approved %}Verified{% else %}{{ account.get_status_display }}{% endif %}</span></td>
   <td data-label="Registered">{{ account.created_at|date:'d M Y, H:i' }}</td>
-  <td data-label="Verification">{% if account.is_approved %}<strong>Access enabled</strong><small>{{ account.approved_by.get_full_name|default:account.approved_by.username|default:'Previously approved' }}{% if account.approved_at %} · {{ account.approved_at|date:'d M Y, H:i' }}{% endif %}</small>{% else %}
+  <td data-label="Verification">{% if account.is_approved %}<strong>Access enabled</strong><small>{{ account.approved_by.get_full_name|default:account.approved_by.username|default:'Previously approved' }}{% if account.approved_at %} · {{ account.approved_at|date:'d M Y, H:i' }}{% endif %}</small>
+    <form method="post" action="{% url 'dashboard:wholesale_unverify' account.pk %}" onsubmit="return window.confirm('Unverify {{ account.user.phone_number|escapejs }} and remove wholesale access?')">
+      {% csrf_token %}<input type="hidden" name="version" value="{{ account.verification_version }}"><input type="hidden" name="phone_number" value="{{ account.user.phone_number }}">
+      <button type="submit" class="button danger">Unverify wholesale account</button>
+    </form>
+  {% else %}
     <form method="post" action="{% url 'dashboard:wholesale_verify' account.pk %}" onsubmit="return window.confirm('Verify {{ account.user.phone_number|escapejs }} and grant wholesale access?')">
       {% csrf_token %}<input type="hidden" name="version" value="{{ account.verification_version }}"><input type="hidden" name="phone_number" value="{{ account.user.phone_number }}">
       <button type="submit" class="button primary">Verify wholesale account</button>

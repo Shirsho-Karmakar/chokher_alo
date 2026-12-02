@@ -125,14 +125,24 @@ def wholesale_accounts(request):
 
 @owner_only
 @require_http_methods(['POST'])
-def wholesale_verify(request, pk):
+def wholesale_verify(request, pk, *, unverify=False):
     with transaction.atomic():
         account = get_object_or_404(WholesaleAccount.objects.select_for_update().select_related('user'), pk=pk)
         before = wholesale_verification_snapshot(account)
         if not constant_time_compare(request.POST.get('version', ''), version(before)) or request.POST.get('phone_number') != account.user.phone_number:
             return render(request, 'dashboard/wholesale_conflict.html', {'title': 'Account changed', 'active': 'wholesale'}, status=409)
         user = account.user
-        if not user.is_active or not user.phone_verified or not user.phone_number or user.is_staff or user.is_superuser:
+        if unverify:
+            if account.is_approved:
+                account.status = WholesaleAccount.Status.UNVERIFIED
+                account.approved_by = None
+                account.approved_at = None
+                account.save(update_fields=['status', 'approved_by', 'approved_at', 'updated_at'])
+                log_change(request, account, 'Removed wholesale verification and access', before, wholesale_verification_snapshot(account))
+                messages.success(request, f'Wholesale verification removed for {user.phone_number}. Wholesale access is now blocked.')
+            else:
+                messages.info(request, f'{user.phone_number} is already unverified for wholesale access.')
+        elif not user.is_active or not user.phone_verified or not user.phone_number or user.is_staff or user.is_superuser:
             messages.error(request, 'This account cannot be approved. It must have an active customer account with a verified login phone number.')
         elif account.is_approved:
             messages.info(request, f'{user.phone_number} is already verified for wholesale.')

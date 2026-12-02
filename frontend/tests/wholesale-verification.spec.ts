@@ -22,7 +22,7 @@ async function ownerLogin(page: Page) {
   await expect(page.getByRole('heading', { name: 'Your business at a glance' })).toBeVisible();
 }
 
-test('pending wholesale customer sees only call instructions until the owner verifies their login number', async ({ page, context }, testInfo) => {
+test('owner can verify and unverify wholesale access for the registered login number', async ({ page, context }, testInfo) => {
   const phone = await createPendingAccount(page);
   await expect(page.locator('.wholesale-verification-number strong')).toHaveText(phone);
   await expect(page.getByRole('link', { name: 'Call 7001613061' })).toHaveAttribute('href', 'tel:+917001613061');
@@ -82,6 +82,43 @@ test('pending wholesale customer sees only call instructions until the owner ver
   expect((await (await page.request.get('/backend/auth/session/')).json()).user.phone_number).toBe(phone);
   await page.goto('/wholesale/catalogue');
   await expect(page.getByRole('heading', { name: 'Trade lens boxes.' })).toBeVisible();
+  await owner.getByLabel('Search phone or name').fill(phone.slice(3));
+  await owner.getByLabel('Status', { exact: true }).selectOption('approved');
+  await owner.getByRole('button', { name: 'Filter accounts' }).click();
+  const verifiedRow = owner.getByRole('row').filter({ hasText: phone });
+  const unverify = verifiedRow.getByRole('button', { name: 'Unverify wholesale account', exact: true });
+  await expect(unverify).toBeVisible();
+  let unverifyPosts = 0;
+  owner.on('request', request => { if (request.method() === 'POST' && /\/wholesale\/\d+\/unverify\//.test(request.url())) unverifyPosts++; });
+  owner.once('dialog', async dialog => {
+    expect(dialog.type()).toBe('confirm');
+    expect(dialog.message()).toContain(phone);
+    expect(dialog.message()).toContain('remove wholesale access');
+    await dialog.dismiss();
+  });
+  await unverify.click();
+  expect(unverifyPosts).toBe(0);
+  expect((await (await page.request.get('/backend/wholesale/status/')).json()).status).toBe('approved');
+  await owner.screenshot({ path: testInfo.outputPath('wholesale-unverify-dashboard.png'), fullPage: true });
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  owner.once('dialog', async dialog => { expect(dialog.message()).toContain(phone); await dialog.accept(); });
+  await unverify.click();
+  await expect(owner.getByRole('status')).toContainText('Wholesale verification removed for ' + phone);
+  expect(unverifyPosts).toBe(1);
+  const blocked = await page.request.get('/backend/wholesale/catalogue/lenses/');
+  expect(blocked.status()).toBe(403);
+  expect((await blocked.json()).error.code).toBe('wholesale_verification_required');
+  const identity = (await (await page.request.get('/backend/auth/session/')).json());
+  expect(identity.authenticated).toBe(true);
+  expect(identity.wholesale.is_approved).toBe(false);
+  expect(identity.user.phone_number).toBe(phone);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { name: 'One call to get started.' })).toBeVisible();
+  await expect(page).toHaveURL(/\/wholesale\/dashboard$/);
+  await expect(page.locator('nav.nav')).toHaveCount(0);
+  const redirected = await page.request.get('/wholesale/catalogue', { maxRedirects: 0 });
+  expect(redirected.status()).toBe(302);
+  expect(redirected.headers().location).toBe('/wholesale/dashboard');
   await owner.close();
 });
 
