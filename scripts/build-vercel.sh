@@ -9,7 +9,7 @@ if [[ "${CHOKHER_ALO_EXAMPLE_LENSES:-}" == "1" && "${VERCEL_ENV:-}" != "producti
   echo "Example lens setup requires an explicitly requested production deployment." >&2
   exit 1
 fi
-if [[ "${CHOKHER_ALO_RECONCILE_PAYMENTS:-}" == "1" && "${VERCEL_ENV:-}" != "production" ]]; then
+if [[ -n "${CHOKHER_ALO_RECONCILE_PAYMENTS:-}" && "${VERCEL_ENV:-}" != "production" ]]; then
   echo "Payment reconciliation requires an explicitly requested production deployment." >&2
   exit 1
 fi
@@ -28,6 +28,8 @@ if [[ "${CHOKHER_ALO_EXAMPLE_LENSES:-}" == "1" ]]; then
 fi
 if [[ "${CHOKHER_ALO_RECONCILE_PAYMENTS:-}" == "1" ]]; then
   python manage.py reconcile_retail_payments --apply
+elif [[ "${CHOKHER_ALO_RECONCILE_PAYMENTS:-}" == "all" ]]; then
+  python manage.py reconcile_retail_payments --all-awaiting --apply
 fi
 # Vercel's Django integration collects STATICFILES_DIRS after this build.
 # Keep the manifest in frontend/dist for Django's document renderer.

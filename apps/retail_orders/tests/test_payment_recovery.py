@@ -191,3 +191,38 @@ class PaymentRecoveryTests(TestCase):
         self.assertEqual(active.order.status, "awaiting_payment")
         fetched.assert_called_once_with(first.payment_attempt.provider_order_id)
         self.assertIn("1 failed", output.getvalue())
+
+    def test_all_awaiting_cleanup_includes_unexpired_and_legacy_failed_attempts(self):
+        current = self.checkout()
+        legacy = self.checkout()
+        legacy.payment_attempt.status = RetailPaymentAttempt.Status.FAILED
+        legacy.payment_attempt.save()
+        output = StringIO()
+        with patch("apps.retail_orders.razorpay_gateway.RazorpayGateway.fetch_order_payments", return_value={"items": [], "count": 0}) as fetched:
+            call_command("reconcile_retail_payments", all_awaiting=True, apply=True, stdout=output)
+        self.assertEqual(fetched.call_count, 2)
+        for result in (current, legacy):
+            result.order.refresh_from_db()
+            self.assertEqual((result.order.status, result.order.payment_status), ("payment_failed", "failed"))
+            self.assertEqual(result.order.stock_reservations.get().status, "released")
+        self.assertIn("Awaiting-payment orders after reconciliation: 0", output.getvalue())
+
+    def test_all_awaiting_plan_never_modifies_data_or_contacts_gateway(self):
+        current = self.checkout()
+        output = StringIO()
+        with patch("apps.retail_orders.razorpay_gateway.RazorpayGateway.fetch_order_payments") as fetched:
+            call_command("reconcile_retail_payments", all_awaiting=True, stdout=output)
+        fetched.assert_not_called()
+        current.order.refresh_from_db()
+        self.assertEqual(current.order.status, "awaiting_payment")
+        self.assertIn("All awaiting-payment attempts: 1", output.getvalue())
+
+    def test_all_awaiting_cleanup_preserves_authorized_or_unverifiable_payments(self):
+        current = self.checkout()
+        output = StringIO()
+        with patch("apps.retail_orders.razorpay_gateway.RazorpayGateway.fetch_order_payments", return_value={"items": [self.payment(current, "authorized")], "count": 1}):
+            call_command("reconcile_retail_payments", all_awaiting=True, apply=True, stdout=output)
+        current.order.refresh_from_db()
+        self.assertEqual(current.order.status, "awaiting_payment")
+        self.assertIn("1 preserved", output.getvalue())
+        self.assertIn("Awaiting-payment orders after reconciliation: 1", output.getvalue())

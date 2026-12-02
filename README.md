@@ -201,3 +201,9 @@ unverifiable payments. A one-time staged production build may opt in with
 `--build-env CHOKHER_ALO_RECONCILE_PAYMENTS=1`; do not persist this flag on the
 project. The command makes read-only provider requests and never sends a charge
 or refund request.
+
+For an explicitly requested cleanup of every awaiting online checkout, use
+`python manage.py reconcile_retail_payments --all-awaiting` to review the count,
+then add `--apply`. A one-time production build can run it with
+`--build-env CHOKHER_ALO_RECONCILE_PAYMENTS=all`. This includes unexpired and
+legacy failed attempts and reports the remaining awaiting-payment order count.

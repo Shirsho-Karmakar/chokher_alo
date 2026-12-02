@@ -1692,7 +1692,8 @@ def fail_online_payment(
     )
     now = timezone.now()
 
-    if attempt.status == RetailPaymentAttempt.Status.FAILED:
+    if (attempt.status == RetailPaymentAttempt.Status.FAILED
+            and order.status != RetailOrder.Status.AWAITING_PAYMENT):
         return order
 
     if attempt.status in {
