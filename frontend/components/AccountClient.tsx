@@ -5,7 +5,6 @@ import { ApiError, logoutSession } from "@/lib/api";
 import { customerName } from "@/lib/customer-name";
 import { useSession } from "./SessionProvider";
 import AddressBook from "./AddressBook";
-import StockAlertsClient from "./StockAlertsClient";
 
 function SignOutDialog({ busy, message, returnFocus, onCancel, onConfirm }: {
   busy: boolean;
@@ -77,7 +76,6 @@ export default function AccountClient() {
       <Link to="/wishlist" className="dashboard-card account-shortcut"><h3>Wishlist</h3><span className="account-shortcut-action">Saved</span></Link>
     </div>
     <section className="account-section"><div className="section-heading simple"><div><div className="eyebrow">Delivery</div><h2>Saved addresses</h2><p>West Bengal addresses used during checkout.</p></div></div><AddressBook/></section>
-    <section className="account-section"><div className="section-heading simple"><div><div className="eyebrow">Availability</div><h2>Stock alerts</h2><p>Active SMS/email notifications for products you are waiting for.</p></div></div><StockAlertsClient/></section>
     <div className="account-sign-out"><button ref={signOutButton} type="button" className="btn danger-button" onClick={() => { setMessage(null); setConfirmingSignOut(true); }}>Sign out</button></div>
     {confirmingSignOut && <SignOutDialog busy={signingOut} message={message} returnFocus={signOutButton} onCancel={() => setConfirmingSignOut(false)} onConfirm={() => void signOut()}/>}
   </div>;

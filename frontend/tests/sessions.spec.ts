@@ -175,7 +175,7 @@ test("retail names persist, link to the profile, and sign-out requires confirmat
   }
   const signOut = page.locator(".account-sign-out").getByRole("button", { name: "Sign out", exact: true });
   await expect(signOut).toHaveCSS("background-color", "rgb(169, 52, 52)");
-  expect(await page.locator(".account-sign-out").evaluate(element => element.previousElementSibling?.textContent)).toContain("Stock alerts");
+  await expect(page.getByRole("heading", { name: "Stock alerts", exact: true })).toHaveCount(0);
   let logoutRequests = 0;
   page.on("request", request => { if (request.url().endsWith("/auth/logout/")) logoutRequests++; });
   await signOut.click();
