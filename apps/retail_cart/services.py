@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.catalog.models import ProductOffer, ProductVariant
 from apps.lenses.models import LensCoating, LensSpecification
 from apps.lenses.pricing import LensPricingError, quote_lens
+from apps.lenses.packages import package_family, package_coatings
 from apps.prescriptions.models import Prescription
 
 from .models import (
@@ -130,7 +131,7 @@ def _ensure_offer_available(
 
 
 def _ensure_lens_available(lens: LensSpecification) -> None:
-    if not lens.is_active:
+    if not lens.is_active or not lens.vision_type.is_active or not lens.refractive_index.is_active:
         raise RetailCartError(
             "lens_unavailable",
             "The selected lens is not currently available.",
@@ -477,7 +478,7 @@ def configure_powered_eyewear(
     configuration = item.powered_configuration
     prescription = configuration.prescription
 
-    if not prescription.is_approved:
+    if lens.is_powered and (not prescription or not prescription.is_approved):
         raise RetailCartError(
             "prescription_not_approved",
             "The prescription must be approved before "
@@ -521,6 +522,49 @@ def configure_powered_eyewear(
     )
     _set_item_price(item, configured_price)
 
+    return item
+
+
+@cart_atomic
+def add_lensed_eyewear(*, cart, offer, lens, prescription, selection_key):
+    """Save the complete selection atomically; retries cannot duplicate a pair."""
+    cart = RetailCart.objects.select_for_update().get(pk=cart.pk)
+    _ensure_open_cart(cart)
+    existing = PoweredEyewearConfiguration.objects.filter(selection_key=selection_key).first()
+    if existing:
+        if existing.cart_item.cart_id != cart.pk:
+            raise RetailCartError("selection_already_used", "This selection has already been added. Check your bag.")
+        if (existing.cart_item.offer_id, existing.lens_id, existing.prescription_id) != (offer.pk, lens.pk, prescription.pk if prescription else None):
+            raise RetailCartError("selection_changed", "This selection was already saved. Start a new selection to add another pair.")
+        return existing.cart_item
+    if not offer.supports_powered_lenses:
+        raise RetailCartError("powered_lenses_not_supported", "This frame does not support fitted lenses.")
+    _ensure_offer_available(offer, quantity=1)
+    _ensure_lens_available(lens)
+    if not package_family(lens) or lens.selling_unit != LensSpecification.SellingUnit.PAIR:
+        raise RetailCartError("invalid_lens_package", "Choose an available lens package.")
+    if lens.is_powered:
+        if not prescription or prescription.user_id != cart.user_id or prescription.customer_archived_at:
+            raise RetailCartError("invalid_prescription", "Choose one of your saved prescriptions or add your powers.")
+    elif prescription:
+        raise RetailCartError("invalid_prescription", "Zero-power lenses do not need a prescription.")
+    coatings = package_coatings(lens)
+    quote = None
+    if not lens.is_powered or prescription.is_approved:
+        try:
+            quote = quote_lens(lens=lens, prescription=prescription, selected_coatings=coatings, frame_variant=offer.variant)
+        except LensPricingError as exc:
+            raise RetailCartError("lens_quote_unavailable", str(exc)) from exc
+    item = RetailCartItem.objects.create(cart=cart, item_type=RetailCartItem.ItemType.POWERED_EYEWEAR, offer=offer)
+    configuration = PoweredEyewearConfiguration.objects.create(
+        cart_item=item, prescription=prescription, lens=lens, selection_key=selection_key,
+    )
+    configuration.selected_coatings.set(coatings)
+    price = offer.selling_price_including_gst
+    if quote:
+        price += quote.total_including_gst
+        _store_quote(configuration, quote=quote, configured_price=price)
+    _set_item_price(item, price)
     return item
 
 
@@ -804,11 +848,22 @@ def refresh_retail_cart(
 
             prescription = configuration.prescription
 
-            if prescription.status in {
+            needs_prescription = not configuration.lens_id or configuration.lens.is_powered
+            if needs_prescription and prescription is None:
+                _clear_quote_only(configuration)
+                _set_item_price(item, item.offer.selling_price_including_gst)
+                issues.append(_item_issue(code="prescription_required", message="Add your powers or upload a prescription.", item_id=item.pk, blocking=True))
+                remaining_items.append(item)
+                continue
+
+            if needs_prescription and prescription.status in {
                 Prescription.Status.PENDING,
                 Prescription.Status.UNDER_REVIEW,
             }:
-                _reset_configuration(configuration)
+                if configuration.selection_key:
+                    _clear_quote_only(configuration)
+                else:
+                    _reset_configuration(configuration)
                 _set_item_price(
                     item,
                     item.offer.selling_price_including_gst,
@@ -826,8 +881,11 @@ def refresh_retail_cart(
                 remaining_items.append(item)
                 continue
 
-            if not prescription.is_approved:
-                _reset_configuration(configuration)
+            if needs_prescription and not prescription.is_approved:
+                if configuration.selection_key:
+                    _clear_quote_only(configuration)
+                else:
+                    _reset_configuration(configuration)
                 _set_item_price(
                     item,
                     item.offer.selling_price_including_gst,

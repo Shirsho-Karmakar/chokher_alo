@@ -22,6 +22,7 @@ PRIVATE_PAGES = {
     "wholesale/checkout": "trade_checkout", "wholesale/orders": "trade_orders",
 }
 TITLES = {
+    "lens_selection": "Select lenses",
     "home": "Eyewear & Prescription Lenses", "shop": "Shop eyewear",
     "wishlist": "Wishlist", "login": "Log in", "signup": "Sign in", "cart": "Bag",
     "checkout": "Checkout", "prescription": "Prescription", "account": "Account",

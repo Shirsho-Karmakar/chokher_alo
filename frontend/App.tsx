@@ -18,6 +18,7 @@ const Wishlist = lazy(() => import("./pages/wishlist/page"));
 const Cart = lazy(() => import("./pages/cart/page"));
 const Checkout = lazy(() => import("./pages/checkout/page"));
 const Prescription = lazy(() => import("./pages/prescription/page"));
+const LensSelection = lazy(() => import("./components/LensSelection"));
 const Account = lazy(() => import("./pages/account/page"));
 const Orders = lazy(() => import("./pages/account/orders/page"));
 const Order = lazy(() => import("./pages/account/orders/[orderNumber]/page"));
@@ -87,6 +88,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/product/:sku" element={<Product />} />
+          <Route path="/product/:sku/lenses" element={<LensSelection />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Login registration />} />
           <Route path="/wishlist" element={<Wishlist />} />

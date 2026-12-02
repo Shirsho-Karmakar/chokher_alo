@@ -6,6 +6,7 @@ from . import views
 app_name = "retail_cart"
 
 urlpatterns = [
+    path("items/lensed/", views.add_lensed_item, name="add_lensed"),
     path("summary/", views.cart_summary, name="summary"),
     path(
         "",

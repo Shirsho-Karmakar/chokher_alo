@@ -37,6 +37,10 @@ def prescription_upload_path(instance, filename):
 
 
 class Prescription(models.Model):
+    class Source(models.TextChoices):
+        UPLOAD = "upload", "Uploaded prescription"
+        MANUAL = "manual", "Manually entered powers"
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending review"
         UNDER_REVIEW = "under_review", "Under review"
@@ -54,6 +58,7 @@ class Prescription(models.Model):
     )
 
     prescription_file = models.FileField(
+        blank=True,
         upload_to=prescription_upload_path,
         validators=[
             FileExtensionValidator(
@@ -72,6 +77,8 @@ class Prescription(models.Model):
             "Written values are optional."
         ),
     )
+
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.UPLOAD)
 
     status = models.CharField(
         max_length=30,
@@ -129,6 +136,9 @@ class Prescription(models.Model):
 
     def clean(self):
         super().clean()
+
+        if self.source == self.Source.UPLOAD and not self.prescription_file:
+            raise ValidationError({"prescription_file": "Upload a prescription image or PDF."})
 
         self.customer_notes = self.customer_notes.strip()
         self.customer_review_message = (

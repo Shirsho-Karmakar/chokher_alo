@@ -962,7 +962,7 @@ class RetailOrderItem(models.Model):
                     "Powered eyewear requires a frame variant."
                 )
 
-            if self.prescription_id is None:
+            if self.prescription_id is None and (not self.lens_id or self.lens.is_powered):
                 errors["prescription"] = (
                     "Powered eyewear requires a prescription."
                 )

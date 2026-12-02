@@ -4,12 +4,19 @@ from .models import Prescription, PrescriptionEyeValue
 
 
 class PrescriptionUploadForm(forms.ModelForm):
+    prescription_file = forms.FileField(required=True)
     class Meta:
         model = Prescription
         fields = (
             "prescription_file",
             "customer_notes",
         )
+
+
+class ManualPrescriptionForm(forms.ModelForm):
+    class Meta:
+        model = Prescription
+        fields = ("customer_notes",)
 
 
 class PrescriptionEyeValueForm(forms.Form):
@@ -74,6 +81,9 @@ class PrescriptionEyeValueForm(forms.Form):
                 "axis",
                 "Cylinder must be entered when an axis is provided.",
             )
+
+        if cylinder and axis is None:
+            self.add_error("axis", "Enter the axis for cylindrical power.")
 
         if prism_diopters is not None and not prism_base:
             self.add_error(

@@ -6,6 +6,7 @@ from apps.catalog.models import ProductOffer, ProductVariant
 from apps.prescriptions.models import Prescription
 
 from .matching import compatible_lenses_for_prescription
+from .packages import package_family
 from .models import (
     LensCoating,
     LensPriceRule,
@@ -32,7 +33,7 @@ class LensQuoteLine:
 class LensQuote:
     lens_id: int
     offer_id: int
-    prescription_id: int
+    prescription_id: int | None
     selling_unit: str
     gst_rate: Decimal
     lines: tuple[LensQuoteLine, ...]
@@ -61,9 +62,9 @@ def _metric_matches(
 
 
 def _strongest_prescription_values(
-    prescription: Prescription,
+    prescription: Prescription | None,
 ) -> dict[str, Decimal]:
-    eye_values = list(prescription.eye_values.all())
+    eye_values = list(prescription.eye_values.all()) if prescription else []
 
     def strongest(field_name: str) -> Decimal:
         values = [
@@ -185,9 +186,10 @@ def _line_from_rule(rule: LensPriceRule) -> LensQuoteLine:
 def quote_lens(
     *,
     lens: LensSpecification,
-    prescription: Prescription,
+    prescription: Prescription | None,
     selected_coatings: Iterable[LensCoating] = (),
     frame_variant: ProductVariant | None = None,
+    estimate: bool = False,
 ) -> LensQuote:
     """
     Produce a server-side GST-inclusive quotation for one lens selling unit.
@@ -195,20 +197,26 @@ def quote_lens(
     This quotation is informational until an order item snapshots it.
     """
 
-    if prescription.status != Prescription.Status.APPROVED:
+    if not estimate and lens.is_powered and (prescription is None or not prescription.is_approved):
         raise LensPricingError(
             "An approved prescription is required."
         )
 
-    compatible_lenses = compatible_lenses_for_prescription(
-        prescription
-    )
-
-    if lens not in compatible_lenses:
+    if not estimate and lens.is_powered and lens not in compatible_lenses_for_prescription(prescription):
         raise LensPricingError(
             "The selected lens is not compatible with "
             "this prescription."
         )
+
+    if not estimate and package_family(lens) == "multifocal":
+        eyes = {eye.eye: eye for eye in prescription.eye_values.all()}
+        if any(eye not in eyes or eyes[eye].add_power is None or eyes[eye].add_power <= 0 for eye in ("right", "left")):
+            raise LensPricingError("Bifocal and progressive lenses need ADD power for both eyes. Please ask our team to check your prescription.")
+
+    if not lens.is_active or not lens.vision_type.is_active or not lens.refractive_index.is_active:
+        raise LensPricingError("This lens is not currently available.")
+    if not lens.is_powered and prescription is not None:
+        raise LensPricingError("Zero-power lenses do not use a prescription.")
 
     offer = lens.offer
 
@@ -298,6 +306,8 @@ def quote_lens(
         for rule in active_rules
         if (
             rule.rule_type == LensPriceRule.RuleType.POWER
+            and lens.is_powered
+            and not estimate
             and _power_rule_matches(
                 rule,
                 metrics=metrics,
@@ -339,7 +349,7 @@ def quote_lens(
     return LensQuote(
         lens_id=lens.pk,
         offer_id=offer.pk,
-        prescription_id=prescription.pk,
+        prescription_id=prescription.pk if prescription else None,
         selling_unit=lens.selling_unit,
         gst_rate=offer.gst_rate,
         lines=tuple(lines),

@@ -53,6 +53,7 @@ class LensCoatingAdmin(admin.ModelAdmin):
 class LensSpecificationAdmin(admin.ModelAdmin):
     list_display = (
         "offer",
+        "package_type",
         "vision_type",
         "refractive_index",
         "is_powered",
@@ -60,6 +61,7 @@ class LensSpecificationAdmin(admin.ModelAdmin):
         "is_active",
     )
     list_filter = (
+        "package_type",
         "vision_type",
         "refractive_index",
         "is_powered",

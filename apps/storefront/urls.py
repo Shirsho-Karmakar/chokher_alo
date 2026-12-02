@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.document, {"page": "home"}, name="home"),
     re_path(r"^shop/?$", views.document, {"page": "shop"}, name="shop"),
     re_path(r"^product/(?P<sku>[^/]+)/?$", views.document, {"page": "product"}, name="product"),
+    re_path(r"^product/(?P<sku>[^/]+)/lenses/?$", views.document, {"page": "lens_selection"}, name="lens_selection"),
     path("robots.txt", views.robots, name="robots"),
     path("sitemap.xml", views.sitemap, name="sitemap"),
 ]

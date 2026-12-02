@@ -310,6 +310,8 @@ def _lens_snapshot(lens):
         "offer_id": lens.offer_id,
         "sku": lens.offer.sku,
         "name": lens.offer.variant.design.name,
+        "package_label": lens.get_package_type_display() if lens.package_type else None,
+        "is_powered": lens.is_powered,
         "vision_type": {
             "code": lens.vision_type.code,
             "name": lens.vision_type.name,
@@ -349,7 +351,7 @@ def _configuration_snapshot(cart_item):
         return {
             "prescription_id": configuration.prescription_id,
             "prescription_status": (
-                configuration.prescription.status
+                configuration.prescription.status if configuration.prescription_id else None
             ),
             "lens": _lens_snapshot(configuration.lens),
             "selected_coatings": _coating_snapshot(

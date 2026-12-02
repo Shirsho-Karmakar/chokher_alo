@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from .forms import (
+    ManualPrescriptionForm,
     PrescriptionEyeValueForm,
     PrescriptionUploadForm,
 )
@@ -79,10 +80,11 @@ def _serialize_prescription(
             if prescription.reviewed_at
             else None
         ),
+        "source": prescription.source,
         "file_download_url": reverse(
             "prescriptions:file_download",
             kwargs={"prescription_id": prescription.pk},
-        ),
+        ) if prescription.prescription_file else None,
     }
 
     if include_eye_values:
@@ -123,11 +125,13 @@ def _accessible_prescription(*, user, prescription_id):
 
 @login_required
 @require_POST
-def upload_prescription(request):
-    prescription_form = PrescriptionUploadForm(
-        request.POST,
-        request.FILES,
-    )
+def upload_prescription(request, manual=False):
+    if manual:
+        prescription_form = ManualPrescriptionForm(
+            request.POST, instance=Prescription(source=Prescription.Source.MANUAL),
+        )
+    else:
+        prescription_form = PrescriptionUploadForm(request.POST, request.FILES)
     right_eye_form = PrescriptionEyeValueForm(
         request.POST,
         prefix="right",
@@ -143,10 +147,18 @@ def upload_prescription(request):
         "left_eye": left_eye_form,
     }
 
-    forms_are_valid = all(
-        form.is_valid()
-        for form in forms.values()
-    )
+    forms_are_valid = all([form.is_valid() for form in forms.values()])
+    if manual:
+        for eye_form in (right_eye_form, left_eye_form):
+            if eye_form.cleaned_data.get("sphere") is None:
+                eye_form.add_error("sphere", "Enter sphere for this eye, including 0 if there is no spherical power.")
+            if not eye_form.errors and eye_form.cleaned_data.get("cylinder") is None:
+                eye_form.cleaned_data["cylinder"] = 0
+            if request.POST.get("lens_type") == "multifocal" and eye_form.cleaned_data.get("add_power") is None:
+                eye_form.add_error("add_power", "Enter ADD power for bifocal or progressive lenses.")
+            elif request.POST.get("lens_type") == "multifocal" and eye_form.cleaned_data.get("add_power", 0) <= 0:
+                eye_form.add_error("add_power", "ADD power must be positive.")
+        forms_are_valid = forms_are_valid and not right_eye_form.errors and not left_eye_form.errors
 
     if not forms_are_valid:
         return JsonResponse(

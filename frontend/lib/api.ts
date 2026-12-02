@@ -3,6 +3,7 @@ import type {
   Cart,
   CatalogueFilters,
   Lens,
+  LensPackage,
   Pagination,
   Prescription,
   ProductDetail,
@@ -270,6 +271,22 @@ export async function getPrescriptions() {
 export async function uploadPrescription(form: FormData) {
   const data = await postMultipart<{ ok: true; prescription: Prescription }>("/prescriptions/upload/", form);
   return data.prescription;
+}
+
+export async function submitManualPowers(form: FormData) {
+  const data = await postMultipart<{ ok: true; prescription: Prescription }>("/prescriptions/manual/", form);
+  return data.prescription;
+}
+
+export async function getLensPackages(sku: string) {
+  const data = await request<{ ok: true; packages: LensPackage[] }>(`/lenses/packages/?sku=${encodeURIComponent(sku)}`);
+  return data.packages;
+}
+
+export async function addLensedItem(sku: string, lensId: number, selectionKey: string, prescriptionId?: number) {
+  return postForm<{ ok: true; cart: Cart }>("/cart/items/lensed/", {
+    sku, lens_id: lensId, selection_key: selectionKey, ...(prescriptionId ? { prescription_id: prescriptionId } : {}),
+  });
 }
 
 export async function removePrescription(prescriptionId: number) {

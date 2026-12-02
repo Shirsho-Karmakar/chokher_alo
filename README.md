@@ -113,6 +113,58 @@ a separate provider setup. Test real SMS receipt yourself before launch.
 
 ## Production build
 
+### Guided lens selection
+
+Frame **Add to bag** opens `/product/<sku>/lenses`. Customers choose With power,
+Zero power, Progressive / Bifocals, or Frame only. Powered packages accept saved
+prescriptions, manual powers, or an uploaded image/PDF for staff transcription.
+Both new submission methods start pending review in the existing owner dashboard.
+Customers may save their frame/package in the bag while waiting; checkout requires
+approved, compatible powers. Refreshing the bag after review recalculates the final
+quote without adding another item. Zero-power packages need no prescription.
+
+Before offering lens packages, configure **Lens specifications** in Django Admin:
+
+- Set **Package type** to Anti-glare, Blue ray cut, Regular Bifocal D, Circular
+  Bifocal KT, Anti-glare Progressive, or Blue ray cut Progressive.
+- Use **Is powered** to distinguish powered and zero-power Anti-glare/Blue ray cut
+  products. Guided packages must use the **Pair of lenses** selling unit.
+- Configure the lens offer's real price, availability, vision type, index, and
+  prescription rules. Bifocal/progressive packages require ADD power for both eyes.
+- All active coatings attached to a guided package are included. Their existing
+  coating price rules, index rules and frame rules contribute to the displayed
+  starting price; power surcharges are calculated after prescription approval.
+- Enable **Supports powered lenses** on frames that support fitted lenses. Leave
+  **Package type** blank to exclude a lens from the guided flow. Unconfigured or
+  unavailable choices remain visible as unavailable; no placeholder price is used.
+
+Apply the new migrations before serving the updated frontend. Existing lens
+specifications start with a blank package type so their optional coatings are not
+silently converted into a package. Existing carts and orders remain intact.
+
+Targeted verification:
+
+```bash
+.venv/bin/python manage.py test apps.retail_cart.tests.test_lens_selection --settings=config.settings.test
+npm --prefix frontend run test:e2e -- lens-selection.spec.ts
+```
+
+For an explicitly requested example catalogue setup, run
+`python manage.py configure_example_lenses` to review the plan, then add
+`--apply --enable-frames` to create missing packages and enable fitting on active
+frame-only offers. Example GST-inclusive pair prices are: powered Anti-glare ₹499,
+powered Blue ray cut ₹799, zero-power Anti-glare ₹399, zero-power Blue cut ₹599,
+Bifocal D ₹999, Bifocal KT ₹1,199, Progressive Anti-glare ₹1,999, and Progressive
+Blue ray cut ₹2,499. The frame is separate. New offers inherit the store's existing
+configured GST rate. Owner-edited prices, availability, and package records are
+preserved on repeat runs. These are catalogue values editable in Django Admin,
+not hardcoded checkout prices.
+
+For a one-time hosted setup using production-only credentials, a staged production
+deployment may pass `--build-env CHOKHER_ALO_MIGRATE_DATABASE=1` and
+`--build-env CHOKHER_ALO_EXAMPLE_LENSES=1`. Neither flag should be saved as a
+persistent project environment variable.
+
 ```bash
 npm --prefix frontend ci
 npm --prefix frontend run build

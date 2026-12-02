@@ -100,6 +100,19 @@ class LensCoating(models.Model):
 
 
 class LensSpecification(models.Model):
+    class PackageType(models.TextChoices):
+        ANTI_GLARE = "anti_glare", "Anti-glare"
+        BLUE_CUT = "blue_cut", "Blue ray cut"
+        BIFOCAL_D = "bifocal_d", "Regular Bifocal D"
+        BIFOCAL_KT = "bifocal_kt", "Circular Bifocal KT"
+        PROGRESSIVE_ANTI_GLARE = "progressive_anti_glare", "Anti-glare Progressive"
+        PROGRESSIVE_BLUE_CUT = "progressive_blue_cut", "Blue ray cut Progressive"
+
+    package_type = models.CharField(
+        max_length=30, choices=PackageType.choices, blank=True,
+        help_text="Customer lens-selection category. Leave blank to exclude from the guided flow. All active coatings on a package are included and priced using its coating rules.",
+    )
+
     class SellingUnit(models.TextChoices):
         INDIVIDUAL = "individual", "Individual lens"
         PAIR = "pair", "Pair of lenses"
@@ -163,6 +176,12 @@ class LensSpecification(models.Model):
         super().clean()
 
         errors = {}
+
+        if self.package_type:
+            if self.selling_unit != self.SellingUnit.PAIR:
+                errors["package_type"] = "Guided lens packages must be sold as a pair."
+            if not self.is_powered and self.package_type not in {self.PackageType.ANTI_GLARE, self.PackageType.BLUE_CUT}:
+                errors["package_type"] = "Zero-power packages must be Anti-glare or Blue ray cut."
 
         if self.offer_id:
             if self.offer.offer_type != ProductOffer.OfferType.LENS:

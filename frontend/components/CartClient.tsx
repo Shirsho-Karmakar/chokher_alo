@@ -109,7 +109,12 @@ export default function CartClient() {
                     <h3>{item.offer?.name || item.item_type_label}</h3>
                     <p>{item.offer ? `${item.offer.colour}${item.offer.size ? ` · ${item.offer.size}` : ""}` : "Custom optical item"}</p>
                     {item.powered_configuration && (
-                      <p>Prescription #{item.powered_configuration.prescription.id} · {item.powered_configuration.lens?.name || item.powered_configuration.state.replaceAll("_", " ")}</p>
+                      <div className="cart-lens-details">
+                        <p>{item.powered_configuration.lens?.package_label || item.powered_configuration.lens?.name || "Lens selection required"}</p>
+                        <p>{item.powered_configuration.prescription ? `Prescription #${item.powered_configuration.prescription.id} · ${item.powered_configuration.prescription.status_label}` : "Zero power · no prescription needed"}</p>
+                        <p>Frame {money(item.offer?.frame_price_including_gst ?? null)} · Lenses {item.powered_configuration.lens_quote_total_including_gst === null ? "Price after review" : money(item.powered_configuration.lens_quote_total_including_gst)}</p>
+                        {item.powered_configuration.prescription && item.powered_configuration.state !== "configured" && <Link className="text-link" to="/prescription">Review prescription →</Link>}
+                      </div>
                     )}
                     <div className="cart-item-actions">
                       {item.quantity_editable && (
@@ -135,6 +140,7 @@ export default function CartClient() {
         <div className="summary-row"><span>Delivery</span><span>Calculated at checkout</span></div>
         <div className="summary-row total"><span>Total</span><span>{money(cart.totals.subtotal_including_gst)}</span></div>
         {cart.validation.issues.length > 0 && <div className="issue-list">{cart.validation.issues.map((issue, i) => <div className="issue" key={`${issue.code}-${i}`}>{issue.message}</div>)}</div>}
+        {cart.validation.issues.some(issue => issue.code === "prescription_pending") && <button type="button" className="text-button" onClick={() => setRetry(value => value + 1)}>Refresh review status</button>}
         <div style={{ marginTop: 18 }}><Link className="btn primary block" aria-disabled={!cart.validation.checkout_ready || cart.items.length === 0} to={cart.validation.checkout_ready && cart.items.length ? "/checkout" : "#"}>Proceed to checkout</Link></div>
         <p className="helper">Custom prescription eyewear is non-refundable. Please review your prescription and lens configuration carefully before checkout.</p>
       </aside>

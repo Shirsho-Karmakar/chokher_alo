@@ -5,6 +5,7 @@ import { ApiError, getCompatibleLenses, getPrescriptions, prescriptionFileUrl, r
 import type { Lens, Prescription } from "@/lib/api-types";
 import { money, compactDate } from "@/lib/format";
 import { UploadIcon } from "./Icons";
+import PrescriptionValues from "./PrescriptionValues";
 
 export default function PrescriptionHub() {
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
@@ -35,13 +36,14 @@ export default function PrescriptionHub() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const element = event.currentTarget;
     setBusy(true);
     setMessage(null);
     try {
       const form = new FormData(event.currentTarget);
       const created = await uploadPrescription(form);
       setPrescriptions((items) => [created, ...items]);
-      event.currentTarget.reset();
+      element.reset();
       setMessage("Prescription uploaded successfully. It will appear in compatible-lens search after approval.");
     } catch (error) {
       if (error instanceof ApiError && error.code === "authentication_required") {
@@ -168,15 +170,18 @@ export default function PrescriptionHub() {
                   <span className={`status-pill ${prescription.status}`}>{prescription.status_label}</span>
                 </div>
                 {prescription.customer_review_message && <div className="form-message">{prescription.customer_review_message}</div>}
+                <PrescriptionValues prescription={prescription}/>
                 <div className="form-actions" style={{ flexWrap: "wrap" }}>
-                  <a
+                  {prescription.file_download_url && <a
                     className="btn ghost"
                     href={prescriptionFileUrl(prescription.file_download_url, true)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     Preview
-                  </a>
+                  </a>}
+
+                  {prescription.source === "manual" && <span className="helper">Manually entered powers</span>}
 
                   {prescription.is_approved ? (
                     <button

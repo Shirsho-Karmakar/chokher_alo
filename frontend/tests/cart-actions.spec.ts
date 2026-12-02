@@ -9,7 +9,8 @@ async function login(page: Page) {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForURL("**/shop");
   await page.locator(".product-card-info").filter({ hasText: "Migration Classic Frame" }).click();
-  await expect(page.getByRole("button", { name: /^Add to bag/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await expect(page.getByRole("heading", { name: "Select lenses", exact: true })).toBeVisible();
 }
 
 test("rejected bag reads clear a stale login without a refresh loop", async ({ page }) => {
@@ -34,6 +35,7 @@ test("rejected bag reads clear a stale login without a refresh loop", async ({ p
     ok: false, error: { code: "authentication_required", message: "Sign in to continue." },
   } }));
   await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   await expect(page).toHaveURL(/\/login\?next=%2Fproduct%2F/);
 });
 
@@ -47,7 +49,7 @@ test("adding a frame shows progress and the saved item survives bag reload", asy
     await gate;
     await route.continue();
   });
-  await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   const adding = page.getByRole("button", { name: /^Adding/ });
   await expect(adding).toBeDisabled();
   await expect(adding).toHaveAttribute("aria-busy", "true");
@@ -68,10 +70,10 @@ test("a rejected add shows an error and permits a retry", async ({ page }) => {
       await route.fulfill({ status: 409, json: { ok: false, error: { code: "insufficient_stock", message: "Only one frame is available." } } });
     } else await route.continue();
   });
-  await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   await expect(page.getByRole("alert")).toHaveText("Only one frame is available.");
-  await expect(page.getByRole("button", { name: /^Add to bag/ })).toBeEnabled();
-  await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await expect(page.getByRole("button", { name: /^Frame only/ })).toBeEnabled();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   await page.waitForURL("**/cart");
   await expect(page.locator(".cart-items")).toContainText("Migration Classic Frame");
 });
@@ -97,12 +99,12 @@ test("a hung add times out without automatically submitting it again", async ({ 
   await page.clock.install();
   let posts = 0;
   await page.route("**/backend/cart/items/standard/", () => { posts++; });
-  await page.getByRole("button", { name: /^Add to bag/ }).click();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   await expect.poll(() => posts).toBe(1);
   await expect(page.getByRole("button", { name: /^Adding/ })).toBeDisabled();
   await page.clock.fastForward(20001);
   await expect(page.getByRole("alert")).toContainText("Check your bag before trying again.");
-  await expect(page.getByRole("button", { name: /^Add to bag/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Frame only/ })).toBeEnabled();
   expect(posts).toBe(1);
 });
 

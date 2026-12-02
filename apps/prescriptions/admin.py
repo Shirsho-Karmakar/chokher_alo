@@ -70,6 +70,7 @@ class PrescriptionAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "user",
+                    "source",
                     "prescription_file",
                     "prescription_preview",
                     "customer_notes",

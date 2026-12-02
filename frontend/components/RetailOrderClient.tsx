@@ -100,7 +100,7 @@ function PoweredOrderConfiguration({ item }: { item: any }) {
     config?.prescription_status ?? null;
 
   const lensName =
-    lens?.name || lens?.title || null;
+    lens?.package_label || lens?.name || lens?.title || null;
 
   const refractiveIndex =
     lens?.refractive_index || null;

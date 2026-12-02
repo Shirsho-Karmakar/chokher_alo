@@ -77,6 +77,7 @@ export type CatalogueFilters = {
 };
 
 export type Prescription = {
+  source: "upload" | "manual";
   id: number;
   status: string;
   status_label: string;
@@ -86,7 +87,7 @@ export type Prescription = {
   created_at: string;
   updated_at: string;
   reviewed_at: string | null;
-  file_download_url: string;
+  file_download_url: string | null;
   eye_values: Array<{
     eye: string;
     eye_label: string;
@@ -125,6 +126,16 @@ export type Lens = {
   gst_rate: Money;
 };
 
+export type LensPackage = {
+  lens_id: number;
+  package_type: string;
+  family: "power" | "zero" | "multifocal";
+  label: string;
+  name: string;
+  price_including_gst: string;
+  is_estimate: boolean;
+};
+
 export type CartItem = {
   id: number;
   item_type: string;
@@ -138,6 +149,7 @@ export type CartItem = {
     size: string | null;
     status: string;
     supports_powered_lenses: boolean;
+    frame_price_including_gst: Money;
   };
   quantity: number;
   quantity_editable: boolean;
@@ -147,11 +159,13 @@ export type CartItem = {
   is_non_refundable: boolean;
   powered_configuration: null | {
     state: string;
-    prescription: { id: number; status: string; status_label: string; is_approved: boolean };
+    prescription: null | { id: number; status: string; status_label: string; is_approved: boolean };
     lens: null | {
       id: number;
       sku: string;
       name: string;
+      package_label: string | null;
+      is_powered: boolean;
       vision_type: { code: string; name: string };
       refractive_index: string;
       selling_unit: string;

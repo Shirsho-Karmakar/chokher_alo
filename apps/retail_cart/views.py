@@ -16,6 +16,7 @@ from apps.prescriptions.models import Prescription
 from .forms import (
     AddCustomerOwnedFrameServiceForm,
     AddPoweredEyewearForm,
+    AddLensedEyewearForm,
     AddStandardItemForm,
     LensConfigurationForm,
     UpdateCartItemQuantityForm,
@@ -30,6 +31,7 @@ from .services import (
     RetailCartError,
     add_customer_owned_frame_service,
     add_powered_eyewear,
+    add_lensed_eyewear,
     add_standard_offer,
     configure_customer_owned_frame_service,
     configure_powered_eyewear,
@@ -116,6 +118,8 @@ def _cart_error_response(exc):
 
 
 def _prescription_summary(prescription):
+    if prescription is None:
+        return None
     return {
         "id": prescription.pk,
         "status": prescription.status,
@@ -132,6 +136,8 @@ def _lens_summary(lens):
         "id": lens.pk,
         "sku": lens.offer.sku,
         "name": lens.offer.variant.design.name,
+        "package_label": lens.get_package_type_display() if lens.package_type else None,
+        "is_powered": lens.is_powered,
         "vision_type": {
             "code": lens.vision_type.code,
             "name": lens.vision_type.name,
@@ -158,13 +164,13 @@ def _coating_summaries(configuration):
 
 
 def _configuration_state(configuration):
-    if configuration.prescription.status in {
+    if configuration.prescription_id and configuration.prescription.status in {
         Prescription.Status.PENDING,
         Prescription.Status.UNDER_REVIEW,
     }:
         return "prescription_pending"
 
-    if not configuration.prescription.is_approved:
+    if configuration.prescription_id and not configuration.prescription.is_approved:
         return "prescription_not_approved"
 
     if configuration.lens_id is None:
@@ -254,6 +260,7 @@ def _serialize_offer(offer):
         "supports_powered_lenses": (
             offer.supports_powered_lenses
         ),
+        "frame_price_including_gst": _money(offer.selling_price_including_gst),
     }
 
 
@@ -508,6 +515,27 @@ def add_standard_item(request):
             "item_id": item.pk,
         },
     )
+
+
+@login_required
+@require_POST
+def add_lensed_item(request):
+    form = AddLensedEyewearForm(request.POST)
+    if not form.is_valid():
+        return _error_response(code="invalid_request", message="Check your frame and lens selection.", status=400, fields=_form_errors(form))
+    offer = get_object_or_404(public_product_offers(), sku=form.cleaned_data["sku"])
+    lens = get_object_or_404(LensSpecification.objects.select_related("offer__variant__design", "vision_type", "refractive_index").prefetch_related("coatings"), pk=form.cleaned_data["lens_id"])
+    prescription = None
+    if form.cleaned_data["prescription_id"]:
+        prescription = get_object_or_404(Prescription, pk=form.cleaned_data["prescription_id"], user=request.user, customer_archived_at__isnull=True)
+    try:
+        cart = get_or_create_open_retail_cart(user=request.user)
+        item = add_lensed_eyewear(cart=cart, offer=offer, lens=lens, prescription=prescription, selection_key=form.cleaned_data["selection_key"])
+    except RetailCartError as exc:
+        return _cart_error_response(exc)
+    except ValidationError as exc:
+        return _validation_error_response(exc)
+    return _refresh_response(cart=cart, status=201, mutation={"action": "lensed_item_added", "item_id": item.pk})
 
 
 @login_required

@@ -6,12 +6,14 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.catalog.models import ProductDesign, ProductOffer, ProductVariant
+from apps.catalog.querysets import public_product_offers
 from apps.prescriptions.models import Prescription
 
 from .forms import CompatibleLensQueryForm, LensQuoteRequestForm
 from .matching import compatible_lenses_for_prescription
 from .models import LensSpecification
 from .pricing import LensPricingError, quote_lens
+from .packages import package_family, package_coatings
 
 
 def _form_errors(form):
@@ -144,6 +146,39 @@ def _serialize_quote(quote):
             quote.total_including_gst
         ),
     }
+
+
+@require_GET
+def lens_packages(request):
+    frame = get_object_or_404(public_product_offers(), sku=request.GET.get("sku", ""))
+    if not frame.supports_powered_lenses:
+        return JsonResponse({"ok": True, "packages": []})
+    packages = []
+    lenses = LensSpecification.objects.filter(
+        is_active=True, vision_type__is_active=True, refractive_index__is_active=True,
+        selling_unit=LensSpecification.SellingUnit.PAIR,
+    ).exclude(package_type="").select_related(
+        "offer__variant__design", "vision_type", "refractive_index",
+    ).prefetch_related("coatings", "price_rules")
+    for lens in lenses:
+        family = package_family(lens)
+        if family is None or lens.offer.effective_status != ProductOffer.Status.AVAILABLE:
+            continue
+        try:
+            quote = quote_lens(lens=lens, prescription=None, selected_coatings=package_coatings(lens),
+                               frame_variant=frame.variant, estimate=lens.is_powered)
+        except LensPricingError:
+            continue
+        packages.append({
+            "lens_id": lens.pk, "package_type": lens.package_type,
+            "family": family, "label": lens.get_package_type_display(),
+            "name": lens.offer.variant.design.name,
+            "price_including_gst": str(quote.total_including_gst),
+            "is_estimate": lens.is_powered,
+        })
+    response = JsonResponse({"ok": True, "packages": packages})
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required

@@ -35,6 +35,13 @@ class LensConfigurationForm(forms.Form):
         )
 
 
+class AddLensedEyewearForm(forms.Form):
+    sku = forms.CharField(max_length=20)
+    lens_id = forms.IntegerField(min_value=1)
+    prescription_id = forms.IntegerField(min_value=1, required=False)
+    selection_key = forms.UUIDField()
+
+
 class AddCustomerOwnedFrameServiceForm(forms.Form):
     prescription_id = forms.IntegerField(min_value=1)
     completion_choice = forms.ChoiceField(

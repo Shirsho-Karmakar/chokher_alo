@@ -76,7 +76,7 @@ class RetailCartItem(models.Model):
         STANDARD = "standard", "Standard retail product"
         POWERED_EYEWEAR = (
             "powered_eyewear",
-            "Prescription-powered eyewear",
+            "Frame with lenses",
         )
         CUSTOMER_OWNED_FRAME = (
             "customer_owned_frame",
@@ -243,6 +243,7 @@ class RetailCartItem(models.Model):
 
 
 class PoweredEyewearConfiguration(models.Model):
+    selection_key = models.UUIDField(null=True, blank=True, unique=True, editable=False)
     cart_item = models.OneToOneField(
         RetailCartItem,
         on_delete=models.CASCADE,
@@ -250,6 +251,8 @@ class PoweredEyewearConfiguration(models.Model):
     )
     prescription = models.ForeignKey(
         Prescription,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
         related_name="powered_cart_configurations",
     )
@@ -322,16 +325,12 @@ class PoweredEyewearConfiguration(models.Model):
             )
 
         if self.lens_id:
-            if not self.lens.is_powered:
-                errors["lens"] = (
-                    "A powered lens specification is required."
-                )
-
-            if not self.prescription.is_approved:
-                errors["lens"] = (
-                    "A lens may only be selected after the "
-                    "prescription is approved."
-                )
+            if self.lens.is_powered and not self.prescription_id:
+                errors["prescription"] = "Powered lenses require a prescription."
+            if not self.lens.is_powered and self.prescription_id:
+                errors["prescription"] = "Zero-power lenses do not use a prescription."
+        elif not self.prescription_id:
+            errors["prescription"] = "A prescription or zero-power lens is required."
 
         if errors:
             raise ValidationError(errors)
@@ -342,11 +341,10 @@ class PoweredEyewearConfiguration(models.Model):
 
     @property
     def is_configured(self):
-        return (
-            self.prescription.is_approved
-            and self.lens_id is not None
-            and self.configured_unit_price_including_gst
-            is not None
+        return bool(
+            self.lens_id
+            and (not self.lens.is_powered or (self.prescription_id and self.prescription.is_approved))
+            and self.configured_unit_price_including_gst is not None
         )
 
     def __str__(self):

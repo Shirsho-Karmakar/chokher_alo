@@ -46,6 +46,7 @@ test("OTP, session cookies, cart, COD checkout, orders, invoice, and logout", as
   await login(page);
   await page.locator(".product-card-info").filter({ hasText: "Migration Classic Frame" }).click();
   await page.getByRole("button", { name: /Add to bag/ }).click();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   await page.waitForURL("**/cart");
   await expect(page.locator(".cart-items")).toContainText("Migration Classic Frame");
   await page.getByRole("link", { name: "Proceed to checkout" }).click();

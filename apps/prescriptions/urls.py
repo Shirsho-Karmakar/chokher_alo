@@ -6,6 +6,7 @@ from . import views
 app_name = "prescriptions"
 
 urlpatterns = [
+    path("manual/", views.upload_prescription, {"manual": True}, name="manual"),
     path(
         "",
         views.prescription_list,

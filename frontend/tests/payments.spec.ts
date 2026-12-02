@@ -30,6 +30,7 @@ async function prepareTestCheckout(page: Page, stubSdk = true) {
   }
   await page.locator(".product-card-info").first().click();
   await page.getByRole("button", { name: /Add to bag/ }).click();
+  await page.getByRole("button", { name: /^Frame only/ }).click();
   await page.waitForURL("**/cart");
   await page.getByRole("link", { name: "Proceed to checkout" }).click();
   await page.route("**/backend/retail/checkout/create/", route => route.fulfill({ json: {
