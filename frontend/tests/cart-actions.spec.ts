@@ -120,3 +120,122 @@ test("a hung bag load ends with a retry action", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
   expect(reads).toBe(1);
 });
+
+async function prepareQuantityCart(page: Page, quantity = 1) {
+  await login(page);
+  const sku = new URL(page.url()).pathname.split("/")[2];
+  const csrf = (await page.context().cookies()).find(cookie => cookie.name === "csrftoken")!.value;
+  const headers = { "X-CSRFToken": csrf };
+  const { cart } = await (await page.request.get("/backend/cart/")).json();
+  for (const item of cart.items) {
+    expect((await page.request.post(`/backend/cart/items/${item.id}/remove/`, { headers })).ok()).toBe(true);
+  }
+  expect((await page.request.post("/backend/cart/items/standard/", { headers, form: { sku, quantity } })).ok()).toBe(true);
+  await page.goto("/cart");
+  await expect(page.getByRole("group", { name: "Quantity for Migration Classic Frame", exact: true })).toBeVisible();
+}
+
+test("quantity buttons save totals, block overlapping changes and survive reload", async ({ page }, testInfo) => {
+  await prepareQuantityCart(page);
+  const quantity = page.getByRole("status", { name: "Current quantity for Migration Classic Frame" });
+  const increase = page.getByRole("button", { name: "Increase quantity for Migration Classic Frame" });
+  const decrease = page.getByRole("button", { name: "Decrease quantity for Migration Classic Frame" });
+  const before = (await (await page.request.get("/backend/cart/")).json()).cart;
+  let updates = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/backend/cart/items/*/quantity/", async route => {
+    updates++;
+    await gate;
+    await route.continue();
+  });
+  await increase.click();
+  await expect.poll(() => updates).toBe(1);
+  await expect(increase).toBeDisabled();
+  await expect(decrease).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Remove .* from cart$/ })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Proceed to checkout" })).toHaveAttribute("aria-disabled", "true");
+  release();
+  await expect(quantity).toHaveText("2");
+  await expect(increase).toBeEnabled();
+  const after = (await (await page.request.get("/backend/cart/")).json()).cart;
+  expect(Number(after.totals.subtotal_including_gst)).toBe(Number(before.totals.subtotal_including_gst) * 2);
+  await page.reload();
+  await expect(quantity).toHaveText("2");
+  await decrease.click();
+  await expect(quantity).toHaveText("1");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("cart-quantity-controls.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  expect(updates).toBe(2);
+});
+
+test("decreasing one asks before removing and cancel or Escape keeps the item", async ({ page }) => {
+  await prepareQuantityCart(page);
+  const decrease = page.getByRole("button", { name: "Decrease quantity for Migration Classic Frame" });
+  let removes = 0;
+  await page.route("**/backend/cart/items/*/remove/", route => { removes++; return route.continue(); });
+  await decrease.click();
+  const dialog = page.getByRole("dialog", { name: "Remove from cart?", exact: true });
+  await expect(dialog).toContainText("Are you sure you want to remove this item from your cart?");
+  await expect(dialog.getByRole("button", { name: "Keep item" })).toBeFocused();
+  expect(removes).toBe(0);
+  await dialog.getByRole("button", { name: "Keep item" }).click();
+  await expect(decrease).toBeFocused();
+  await expect(page.getByRole("status", { name: /^Current quantity/ })).toHaveText("1");
+  await decrease.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(removes).toBe(0);
+  await decrease.click();
+  await dialog.getByRole("button", { name: "Yes, remove" }).click();
+  await expect(page.locator(".empty-state")).toContainText("Your bag is empty.");
+  expect(removes).toBe(1);
+  await page.reload();
+  expect((await (await page.request.get("/backend/cart/")).json()).cart.items).toHaveLength(0);
+});
+
+test("red SVG dustbin confirms removal and a failed request can be retried", async ({ page }, testInfo) => {
+  await prepareQuantityCart(page);
+  const trash = page.getByRole("button", { name: "Remove Migration Classic Frame from cart" });
+  await expect(trash.locator("svg")).toHaveCount(1);
+  expect(await trash.locator("svg").evaluate(icon => getComputedStyle(icon).color)).toBe("rgb(190, 53, 53)");
+  let removes = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/backend/cart/items/*/remove/", async route => {
+    if (++removes === 1) await route.fulfill({ status: 503, json: { ok: false, error: { code: "cart_busy", message: "Your bag is busy. Please try again." } } });
+    else { await gate; await route.continue(); }
+  });
+  await trash.click();
+  const dialog = page.getByRole("dialog", { name: "Remove from cart?", exact: true });
+  await page.screenshot({ path: testInfo.outputPath("cart-remove-confirmation.png"), fullPage: true });
+  await dialog.getByRole("button", { name: "Keep item" }).click();
+  await expect(trash).toBeFocused();
+  expect(removes).toBe(0);
+  await trash.click();
+  await dialog.getByRole("button", { name: "Yes, remove" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Your bag is busy.");
+  await expect(page.getByRole("status", { name: /^Current quantity/ })).toHaveText("1");
+  await dialog.getByRole("button", { name: "Yes, remove" }).click();
+  await expect(dialog.getByRole("button", { name: "Removing…" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Keep item" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".empty-state")).toContainText("Your bag is empty.");
+  expect(removes).toBe(2);
+});
+
+test("quantity increase stops at the supported maximum", async ({ page }) => {
+  await prepareQuantityCart(page, 9);
+  const increase = page.getByRole("button", { name: "Increase quantity for Migration Classic Frame" });
+  await increase.click();
+  await expect(page.getByRole("status", { name: /^Current quantity/ })).toHaveText("10");
+  await expect(increase).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Decrease quantity for Migration Classic Frame" })).toBeEnabled();
+  await page.reload();
+  await expect(increase).toBeDisabled();
+  expect((await (await page.request.get("/backend/cart/")).json()).cart.items[0].quantity).toBe(10);
+});

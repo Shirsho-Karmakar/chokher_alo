@@ -23,4 +23,7 @@ export const TruckIcon = (props: IconProps) => <Svg {...props}><path d="M3 6h11v
 export const SparkIcon = (props: IconProps) => <Svg {...props}><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z"/><path d="m18 14 .8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14Z"/></Svg>;
 export const ChevronDownIcon = (props: IconProps) => <Svg {...props}><path d="m7 10 5 5 5-5"/></Svg>;
 export const CheckIcon = (props: IconProps) => <Svg {...props}><path d="m5 12 4 4L19 6"/></Svg>;
+export const PlusIcon = (props: IconProps) => <Svg {...props}><path d="M12 5v14M5 12h14"/></Svg>;
+export const MinusIcon = (props: IconProps) => <Svg {...props}><path d="M5 12h14"/></Svg>;
+export const TrashIcon = (props: IconProps) => <Svg {...props}><path d="M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></Svg>;
 export const ImageIcon = (props: IconProps) => <Svg {...props}><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></Svg>;
