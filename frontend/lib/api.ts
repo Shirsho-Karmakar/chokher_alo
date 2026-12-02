@@ -407,6 +407,14 @@ export async function confirmRetailRazorpay(values: { razorpay_order_id: string;
   return postForm<{ ok: true; order: import("./api-types").RetailOrderDetail }>("/retail/payments/razorpay/confirm/", values);
 }
 
+export async function endRetailPayment(orderNumber: string, reason: "failed" | "dismissed" | "initialization_failed") {
+  return request<{ ok: true; order: import("./api-types").RetailOrderDetail }>(
+    `/retail/orders/${encodeURIComponent(orderNumber)}/payment-ended/`,
+    { method: "POST", body: new URLSearchParams({ reason }), keepalive: true,
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" } },
+  );
+}
+
 export async function getRetailOrder(orderNumber: string) {
   const data = await request<{ ok: true; order: import("./api-types").RetailOrderDetail }>(`/retail/orders/${encodeURIComponent(orderNumber)}/`);
   return data.order;

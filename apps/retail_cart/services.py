@@ -280,17 +280,8 @@ def get_or_create_open_retail_cart(*, user) -> RetailCart:
     # Locking the user serializes simultaneous open-cart creation attempts.
     User.objects.select_for_update().get(pk=user.pk)
 
-    checkout_in_progress = RetailCart.objects.filter(
-        user=user,
-        status=RetailCart.Status.CHECKOUT_STARTED,
-    ).exists()
-
-    if checkout_in_progress:
-        raise RetailCartError(
-            "checkout_in_progress",
-            "An online checkout is already in progress.",
-        )
-
+    # A frozen checkout belongs to its order. It must never lock the customer's
+    # account out of a separate bag/order (including another browser tab).
     cart, _ = RetailCart.objects.get_or_create(
         user=user,
         status=RetailCart.Status.OPEN,

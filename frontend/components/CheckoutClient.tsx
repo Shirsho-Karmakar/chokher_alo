@@ -1,8 +1,8 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AddressBook from "./AddressBook";
-import { ApiError, checkServiceability, confirmRetailRazorpay, createCheckout, getAddresses, getCart, getRetailOrder, previewCheckout } from "@/lib/api";
+import { ApiError, checkServiceability, confirmRetailRazorpay, createCheckout, endRetailPayment, getAddresses, getCart, getRetailOrder, previewCheckout } from "@/lib/api";
 import type { Address, Cart, CheckoutPreview, PaymentSession } from "@/lib/api-types";
 import { money } from "@/lib/format";
 import { loadRazorpay, openRazorpayCheckout } from "@/lib/razorpay";
@@ -19,6 +19,17 @@ export default function CheckoutClient() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [pendingPayment, setPendingPayment] = useState<{ session: PaymentSession; orderNumber: string } | null>(null);
+  const placing = useRef(false);
+  const activeOrderNumber = useRef<string | null>(null);
+
+  useEffect(() => {
+    const endOnLeave = () => {
+      const orderNumber = activeOrderNumber.current;
+      if (orderNumber) void endRetailPayment(orderNumber, "dismissed").catch(() => undefined);
+    };
+    window.addEventListener("pagehide", endOnLeave);
+    return () => { window.removeEventListener("pagehide", endOnLeave); endOnLeave(); };
+  }, []);
 
   async function reloadAddresses() {
     const list = await getAddresses();
@@ -69,33 +80,60 @@ export default function CheckoutClient() {
     return () => { cancelled = true; };
   }, [selected?.id, selected?.postal_code, payment]);
 
+  async function restoreCheckout() {
+    activeOrderNumber.current = null;
+    setPendingPayment(null);
+    const nextCart = await getCart();
+    setCart(nextCart);
+    if (selected && nextCart.items.length) {
+      setPreview(await previewCheckout({ fulfillment_method: "delivery", payment_method: payment,
+        shipping_address_id: selected.id, billing_address_id: selected.id, billing_same_as_shipping: true }));
+    }
+  }
+
+  async function finishUnsuccessfulPayment(orderNumber: string, reason: "failed" | "dismissed" | "initialization_failed") {
+    const { order } = await endRetailPayment(orderNumber, reason);
+    if (["paid", "refund_pending", "refunded"].includes(order.payment_status)) {
+      activeOrderNumber.current = null;
+      window.location.href = `/account/orders/${order.order_number}`;
+      return;
+    }
+    await restoreCheckout();
+  }
+
   async function openRazorpay(session: PaymentSession, orderNumber: string) {
     return openRazorpayCheckout({
       session, name: "Chokher Alo", description: `Order ${orderNumber}`,
       prefill: { name: selected?.recipient_name, contact: selected?.phone_number },
+      onFailure: reason => finishUnsuccessfulPayment(orderNumber, reason),
       onSuccess: async response => {
         const result = await confirmRetailRazorpay(response);
+        activeOrderNumber.current = null;
         window.location.href = `/account/orders/${result.order.order_number}`;
       },
     });
   }
 
   async function placeOrder() {
-    if (!selected || !cart) return;
+    if (!selected || !cart || placing.current) return;
+    placing.current = true;
     setBusy(true); setMessage(null);
     try {
       if (payment === "razorpay") await loadRazorpay();
       if (pendingPayment) {
         const order = await getRetailOrder(pendingPayment.orderNumber);
-        if (order.payment_status === "paid") {
+        if (["paid", "refund_pending", "refunded"].includes(order.payment_status)) {
+          activeOrderNumber.current = null;
           window.location.href = `/account/orders/${order.order_number}`;
           return;
         }
         if (order.status !== "awaiting_payment" || order.payment_status !== "pending") {
-          setPendingPayment(null);
-          throw new Error("This payment attempt has ended. Refresh checkout before placing another order.");
+          await restoreCheckout();
+          throw new Error("This payment attempt has ended. You can place a new order now.");
         }
-        await openRazorpay(pendingPayment.session, pendingPayment.orderNumber);
+        await finishUnsuccessfulPayment(pendingPayment.orderNumber, "dismissed");
+        setMessage("The previous payment attempt has failed. You can place a new order now.");
+        setBusy(false);
         return;
       }
       const result = await createCheckout({
@@ -106,6 +144,7 @@ export default function CheckoutClient() {
         billing_same_as_shipping: true
       });
       if (result.payment_session) {
+        activeOrderNumber.current = result.order.order_number;
         setPendingPayment({ session: result.payment_session, orderNumber: result.order.order_number });
         await openRazorpay(result.payment_session, result.order.order_number);
       } else {
@@ -114,6 +153,8 @@ export default function CheckoutClient() {
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Could not place the order.");
       setBusy(false);
+    } finally {
+      placing.current = false;
     }
   }
 
@@ -146,7 +187,7 @@ export default function CheckoutClient() {
       {serviceable === true && <div className="success-note">✓ Delivery available</div>}
       {cart.validation.issues.length > 0 && <div className="issue-list">{cart.validation.issues.map((issue, index) => <div className="issue" key={`${issue.code}-${index}`}>{issue.message}</div>)}</div>}
       {message && <div className="form-message">{message}</div>}
-      <button className="btn primary block" disabled={busy || !selected || serviceable !== true || !preview || !cart.validation.checkout_ready} onClick={() => void placeOrder()}>{busy ? "Opening payment…" : pendingPayment ? "Retry payment" : payment === "cod" ? "Place COD order" : "Pay securely"}</button>
+      <button className="btn primary block" disabled={busy || !selected || serviceable !== true || !preview || !cart.validation.checkout_ready} onClick={() => void placeOrder()}>{busy ? "Processing payment…" : pendingPayment ? "Check payment status" : payment === "cod" ? "Place COD order" : "Pay securely"}</button>
       <p className="helper">Prescription/custom eyewear is non-refundable. Review your prescription and lens configuration before placing the order.</p>
     </aside>
   </div>;

@@ -33,14 +33,21 @@ async function prepareTestCheckout(page: Page, stubSdk = true) {
   await page.getByRole("button", { name: /^Frame only/ }).click();
   await page.waitForURL("**/cart");
   await page.getByRole("link", { name: "Proceed to checkout" }).click();
-  await page.route("**/backend/retail/checkout/create/", route => route.fulfill({ json: {
-    ok: true, order: { order_number: "PAYMENT-PREVIEW" }, payment_session: {
-      provider: "razorpay", key_id: "rzp_test_browser", provider_order_id: "order_browser_test",
-      amount_subunits: 150000, currency: "INR", receipt: "PAYMENT-PREVIEW",
-    },
-  } }));
+  let creates = 0;
+  await page.route("**/backend/retail/checkout/create/", route => {
+    creates++;
+    return route.fulfill({ json: {
+      ok: true, order: { order_number: creates === 1 ? "PAYMENT-PREVIEW" : `PAYMENT-PREVIEW-${creates}` }, payment_session: {
+        provider: "razorpay", key_id: "rzp_test_browser", provider_order_id: creates === 1 ? "order_browser_test" : `order_browser_test_${creates}`,
+        amount_subunits: 150000, currency: "INR", receipt: "PAYMENT-PREVIEW",
+      },
+    } });
+  });
   await page.route("**/backend/retail/orders/PAYMENT-PREVIEW/", route => route.fulfill({ json: {
     ok: true, order: { order_number: "PAYMENT-PREVIEW", status: "awaiting_payment", payment_status: "pending" },
+  } }));
+  await page.route("**/backend/retail/orders/PAYMENT-PREVIEW*/payment-ended/", route => route.fulfill({ json: {
+    ok: true, order: { order_number: "PAYMENT-PREVIEW", status: "payment_failed", payment_status: "failed" },
   } }));
 }
 
@@ -50,7 +57,7 @@ async function openTestCheckout(page: Page) {
   await expect.poll(() => page.evaluate(() => (window as any).__testCheckoutOpened)).toBe(1);
 }
 
-test("Razorpay opens without the blank animation and retries the existing order after dismissal", async ({ page }) => {
+test("closing Razorpay fails the attempt and the next purchase creates a fresh order", async ({ page }) => {
   let creates = 0;
   page.on("request", request => { if (request.url().endsWith("/retail/checkout/create/")) creates++; });
   await openTestCheckout(page);
@@ -61,10 +68,11 @@ test("Razorpay opens without the blank animation and retries the existing order 
   expect(configured).toEqual({ key: "rzp_test_browser", order: "order_browser_test", amount: 150000, animated: false, contact: "+919876543211" });
   await page.evaluate(() => (window as any).__testCheckoutOptions.modal.ondismiss());
   await expect(page.locator(".summary-card")).toContainText("Payment window closed");
-  await expect(page.getByRole("button", { name: "Retry payment", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Retry payment", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pay securely", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Pay securely", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__testCheckoutOpened)).toBe(2);
-  expect(creates).toBe(1);
+  expect(creates).toBe(2);
+  expect(await page.evaluate(() => (window as any).__testCheckoutOptions.order_id)).toBe("order_browser_test_2");
 });
 
 test("a blocked Razorpay script shows an error before creating an order and can recover", async ({ page }) => {
@@ -101,26 +109,54 @@ test("a stalled Razorpay script times out without creating an order", async ({ p
   expect(creates).toBe(0);
 });
 
-test("provider failures restore checkout and keep the order available for retry", async ({ page }) => {
+test("provider failures finalize the attempt and allow a fresh checkout", async ({ page }) => {
+  let failureRequests = 0;
+  page.on("request", request => { if (request.url().endsWith("/payment-ended/")) failureRequests++; });
   await openTestCheckout(page);
-  await page.evaluate(() => (window as any).__testCheckoutFailed({ error: { description: "Test payment could not be completed." } }));
+  await page.evaluate(() => {
+    (window as any).__testCheckoutFailed({ error: { description: "Test payment could not be completed." } });
+    (window as any).__testCheckoutOptions.modal.ondismiss();
+  });
   await expect(page.locator(".summary-card")).toContainText("Test payment could not be completed.");
-  await expect(page.getByRole("button", { name: "Retry payment", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Pay securely", exact: true })).toBeEnabled();
   expect(await page.evaluate(() => (window as any).__testCheckoutClosed)).toBe(true);
+  expect(failureRequests).toBe(1);
+  await expect(page.getByRole("radio").nth(1)).toBeEnabled();
 });
 
-test("retry checks the server and does not reopen a payment ended by a webhook", async ({ page }) => {
+test("a payment window initialization error also finalizes the order", async ({ page }) => {
+  await prepareTestCheckout(page);
+  await page.evaluate(() => {
+    (window as any).Razorpay = class { constructor() { throw new Error("Provider initialization failed"); } };
+  });
+  const finalized = page.waitForRequest(request => request.url().endsWith("/payment-ended/"));
+  await page.getByRole("button", { name: "Pay securely", exact: true }).click();
+  expect((await finalized).postData()).toContain("reason=initialization_failed");
+  await expect(page.locator(".summary-card")).toContainText("The payment window could not open");
+  await expect(page.getByRole("button", { name: "Pay securely", exact: true })).toBeEnabled();
+});
+
+test("uncertain confirmation checks server status and never reopens a failed payment", async ({ page }) => {
   await openTestCheckout(page);
-  await page.evaluate(() => (window as any).__testCheckoutOptions.modal.ondismiss());
+  await page.route("**/backend/retail/payments/razorpay/confirm/", route => route.fulfill({ status: 502, json: {
+    ok: false, error: { code: "provider_unavailable", message: "Confirmation is temporarily unavailable." },
+  } }));
+  await page.evaluate(() => { void (window as any).__testCheckoutOptions.handler({
+    razorpay_order_id: "order_browser_test", razorpay_payment_id: "pay_browser_test", razorpay_signature: "test_signature",
+  }); });
+  await expect(page.getByRole("button", { name: "Check payment status", exact: true })).toBeEnabled();
   await page.route("**/backend/retail/orders/PAYMENT-PREVIEW/", route => route.fulfill({ json: {
     ok: true, order: { order_number: "PAYMENT-PREVIEW", status: "payment_failed", payment_status: "failed" },
   } }));
-  await page.getByRole("button", { name: "Retry payment", exact: true }).click();
+  await page.getByRole("button", { name: "Check payment status", exact: true }).click();
   await expect(page.locator(".summary-card")).toContainText("This payment attempt has ended");
+  await expect(page.getByRole("button", { name: "Pay securely", exact: true })).toBeEnabled();
   expect(await page.evaluate(() => (window as any).__testCheckoutOpened)).toBe(1);
 });
 
 test("Razorpay success confirms the payment and opens the order", async ({ page }) => {
+  let failureRequests = 0;
+  page.on("request", request => { if (request.url().endsWith("/payment-ended/")) failureRequests++; });
   await openTestCheckout(page);
   const order = {
     order_number: "PAYMENT-PREVIEW", status: "confirmed", status_label: "Confirmed",
@@ -142,4 +178,5 @@ test("Razorpay success confirms the payment and opens the order", async ({ page 
   expect((await confirmation).postData()).toContain("razorpay_signature=test_signature");
   await page.waitForURL("**/account/orders/PAYMENT-PREVIEW");
   await expect(page.getByRole("heading", { name: "Confirmed", exact: true })).toBeVisible();
+  expect(failureRequests).toBe(0);
 });

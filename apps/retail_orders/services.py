@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -1202,6 +1203,8 @@ def _queue_order_notification(
 
 
 def _locked_order_for_attempt(payment_attempt):
+    user_id = RetailPaymentAttempt.objects.values_list("order__user_id", flat=True).get(pk=payment_attempt.pk)
+    get_user_model().objects.select_for_update().get(pk=user_id)
     attempt = (
         RetailPaymentAttempt.objects
         .select_for_update()
@@ -1443,15 +1446,17 @@ def _restore_consumed_stock(
 def _reopen_checkout_cart(
     *,
     cart,
+    order=None,
 ):
     if cart.status == RetailCart.Status.OPEN:
         return cart
 
     if cart.status != RetailCart.Status.CHECKOUT_STARTED:
-        raise RetailCheckoutError(
-            "cart_cannot_be_reopened",
-            "The source cart cannot be reopened.",
-        )
+        return cart
+
+    if order and cart.retail_orders.filter(status=RetailOrder.Status.AWAITING_PAYMENT).exclude(pk=order.pk).exists():
+        # An old failure/webhook must not reopen a cart used by a newer payment.
+        return cart
 
     another_open_cart_exists = (
         RetailCart.objects
@@ -1465,10 +1470,9 @@ def _reopen_checkout_cart(
     )
 
     if another_open_cart_exists:
-        raise RetailCheckoutError(
-            "duplicate_open_cart",
-            "Another open retail cart already exists.",
-        )
+        cart.status = RetailCart.Status.ABANDONED
+        cart.save(update_fields=["status", "updated_at"])
+        return cart
 
     cart.status = RetailCart.Status.OPEN
     cart.save(
@@ -1577,6 +1581,36 @@ def confirm_online_payment(
             "This payment attempt was already captured.",
         )
 
+    if not signature_verified:
+        raise RetailCheckoutError("payment_signature_invalid", "The payment signature could not be verified.")
+
+    ended = attempt.status in {
+        RetailPaymentAttempt.Status.FAILED,
+        RetailPaymentAttempt.Status.EXPIRED,
+        RetailPaymentAttempt.Status.CANCELLED,
+    } or (attempt.expires_at is not None and now >= attempt.expires_at)
+    if ended:
+        # A late bank capture is real money, but must not resurrect a failed
+        # purchase, consume the customer's new bag, or deduct its stock.
+        _release_active_reservations(order=order, now=now)
+        attempt.status = RetailPaymentAttempt.Status.CAPTURED
+        attempt.provider_payment_id = provider_payment_id
+        attempt.provider_signature = provider_signature
+        attempt.signature_verified = True
+        attempt.response_payload = {**(response_payload or {}), "reconciliation": {"source": "late_payment_capture", "refund_review_required": True}}
+        attempt.paid_at = now
+        attempt.save(update_fields=["status", "provider_payment_id", "provider_signature", "signature_verified", "response_payload", "paid_at", "updated_at"])
+        previous_status = order.status
+        if order.status != RetailOrder.Status.CANCELLED:
+            order.status = RetailOrder.Status.PAYMENT_FAILED
+        order.payment_status = RetailOrder.PaymentStatus.REFUND_PENDING
+        order.save(update_fields=["status", "payment_status", "updated_at"])
+        _record_order_status_change(order=order, previous_status=previous_status,
+                                    note="Payment arrived after this checkout ended. Refund review required.",
+                                    metadata={"source": "late_payment_capture", "refund_review_required": True})
+        _reopen_checkout_cart(cart=cart, order=order)
+        return order
+
     if attempt.status not in {
         RetailPaymentAttempt.Status.CREATED,
         RetailPaymentAttempt.Status.PENDING,
@@ -1585,21 +1619,6 @@ def confirm_online_payment(
         raise RetailCheckoutError(
             "payment_attempt_not_payable",
             "This payment attempt cannot be captured.",
-        )
-
-    if (
-        attempt.expires_at is not None
-        and now >= attempt.expires_at
-    ):
-        raise RetailCheckoutError(
-            "payment_attempt_expired",
-            "The payment attempt has expired.",
-        )
-
-    if not signature_verified:
-        raise RetailCheckoutError(
-            "payment_signature_invalid",
-            "The payment signature could not be verified.",
         )
 
     _consume_active_reservations(
@@ -1679,7 +1698,7 @@ def fail_online_payment(
     if attempt.status in {
         RetailPaymentAttempt.Status.CAPTURED,
         RetailPaymentAttempt.Status.REFUNDED,
-    }:
+    } or order.payment_status in {RetailOrder.PaymentStatus.PAID, RetailOrder.PaymentStatus.REFUND_PENDING, RetailOrder.PaymentStatus.REFUNDED}:
         raise RetailCheckoutError(
             "captured_payment_cannot_fail",
             "A captured payment cannot be marked as failed.",
@@ -1721,7 +1740,7 @@ def fail_online_payment(
         metadata={"source": "payment_failure"},
     )
 
-    _reopen_checkout_cart(cart=cart)
+    _reopen_checkout_cart(cart=cart, order=order)
 
     return order
 
@@ -1795,7 +1814,7 @@ def expire_online_payment_attempt(
         metadata={"source": "payment_expiry"},
     )
 
-    _reopen_checkout_cart(cart=cart)
+    _reopen_checkout_cart(cart=cart, order=order)
 
     return order
 
@@ -1956,7 +1975,7 @@ def mark_retail_order_refunded(
         return order
 
     if (
-        order.status != RetailOrder.Status.CANCELLED
+        order.status not in {RetailOrder.Status.CANCELLED, RetailOrder.Status.PAYMENT_FAILED}
         or order.payment_status
         != RetailOrder.PaymentStatus.REFUND_PENDING
     ):

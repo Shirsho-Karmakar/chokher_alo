@@ -61,44 +61,65 @@ export function loadRazorpay(): Promise<void> {
   return loading;
 }
 
-export async function openRazorpayCheckout({ session, name, description, prefill, onSuccess }: {
+export async function openRazorpayCheckout({ session, name, description, prefill, onSuccess, onFailure }: {
   session: PaymentSession;
   name: string;
   description: string;
   prefill?: CheckoutOptions["prefill"];
   onSuccess: (response: RazorpayResponse) => Promise<void>;
+  onFailure?: (reason: "failed" | "dismissed" | "initialization_failed") => Promise<void>;
 }): Promise<void> {
   await loadRazorpay();
   if (!/^rzp_(test|live)_\w+$/.test(session.key_id.trim()) || !session.provider_order_id?.startsWith("order_") || !Number.isSafeInteger(session.amount_subunits) || session.amount_subunits <= 0) {
+    await onFailure?.("initialization_failed");
     throw new Error("The payment session is invalid. Refresh checkout and try again.");
   }
   if (session.expires_at && Date.parse(session.expires_at) <= Date.now()) {
+    await onFailure?.("initialization_failed");
     throw new Error("This payment session has expired. Check the order in your account before trying again.");
   }
   return new Promise<void>((resolve, reject) => {
     let settled = false;
     let confirming = false;
     let checkout: Checkout;
-    const fail = (message: string) => {
+    const fail = async (message: string, reason: "failed" | "dismissed" | "initialization_failed") => {
       if (settled || confirming) return;
       settled = true;
-      checkout?.close();
-      reject(new Error(message));
+      try { checkout?.close(); } catch { /* Server finalization must still run. */ }
+      try {
+        await onFailure?.(reason);
+        reject(new Error(message));
+      } catch (error) {
+        reject(error);
+      }
     };
-    checkout = new window.Razorpay!({
-      key: session.key_id.trim(), order_id: session.provider_order_id,
-      amount: session.amount_subunits, currency: session.currency,
-      name, description, prefill, theme: { color: "#0b1f33" },
-      // Avoid the blank animation stage before the provider's form appears.
-      modal: { animation: false, escape: true, ondismiss: () => fail("Payment window closed. Retry payment to continue with the same order.") },
-      handler: async response => {
-        if (settled || confirming) return;
-        confirming = true;
-        try { await onSuccess(response); settled = true; resolve(); }
-        catch (error) { settled = true; reject(error); }
-      },
-    });
-    checkout.on("payment.failed", response => fail(response.error?.description || "Payment could not be completed. Retry payment to try again."));
-    checkout.open();
+    try {
+      checkout = new window.Razorpay!({
+        key: session.key_id.trim(), order_id: session.provider_order_id,
+        amount: session.amount_subunits, currency: session.currency,
+        name, description, prefill, theme: { color: "#0b1f33" },
+        // Avoid the blank animation stage before the provider's form appears.
+        modal: {
+          animation: false, escape: true,
+          ondismiss: () => void fail(onFailure
+            ? "Payment window closed. This payment attempt has failed. You can place a new order."
+            : "Payment window closed. Retry payment to continue with the same order.", "dismissed"),
+        },
+        handler: async response => {
+          if (settled || confirming) return;
+          confirming = true;
+          try { await onSuccess(response); settled = true; resolve(); }
+          catch (error) { settled = true; reject(error); }
+        },
+      });
+      checkout.on("payment.failed", response => void fail(response.error?.description || (onFailure
+        ? "Payment failed. You can place a new order."
+        : "Payment could not be completed. Retry payment to try again."), "failed"));
+      checkout.open();
+    } catch {
+      void fail(onFailure
+        ? "The payment window could not open. This payment attempt has failed. Please try again."
+        : "The payment window could not open. Please try again.", "initialization_failed");
+    }
   });
 }

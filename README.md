@@ -62,9 +62,14 @@ Open `http://127.0.0.1:8000`. Retail login is `9876543211`; the development OTP 
 Retail and wholesale checkout load Razorpay before creating an online order.
 Blocked or stalled scripts show an error after at most 15 seconds. The popup
 opens without its opening animation and receives the customer's contact details.
-If it is dismissed, **Retry payment** reuses the pending order while that checkout
-page remains open; it checks the server's order status first. Payment details
-are still verified by Django before an order is marked paid. Browser site
+For retail checkout, a failed or dismissed payment is reconciled with Razorpay,
+marked **Payment failed**, and its stock reservation is released. Its bag reopens
+when no newer bag exists; otherwise the newer bag is preserved. A retry creates
+a fresh order and payment session. An awaiting payment never blocks a separate
+bag or purchase. Payment details are verified by Django before an order is marked
+paid. Uncertain bank authorization remains pending for verification, and late
+captures on ended checkouts are recorded for refund review without changing a
+newer order. Browser site
 protections must permit Razorpay's external payment window to load.
 
 Storefront HTML responses use `Cross-Origin-Opener-Policy:
@@ -188,3 +193,11 @@ Browser tests start their own Django server and isolated SQLite fixtures. Set `P
 The existing backend suite has baseline failures unrelated to this migration. See [MIGRATION_PROGRESS.md](MIGRATION_PROGRESS.md). Run the full suite against a dedicated test database using `config.settings.test` and `TEST_DATABASE_URL`; never point tests at production data.
 
 Read [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md), [frontend/BACKEND_INTEGRATION.md](frontend/BACKEND_INTEGRATION.md), and [MIGRATION_PLAN_DJANGO_REACT_VITE.md](MIGRATION_PLAN_DJANGO_REACT_VITE.md) for business launch requirements and migration details.
+
+Overdue retail payment recovery can be reviewed with
+`python manage.py reconcile_retail_payments` and applied with `--apply`. It checks
+Razorpay before failing an unpaid attempt and preserves bank-authorized or
+unverifiable payments. A one-time staged production build may opt in with
+`--build-env CHOKHER_ALO_RECONCILE_PAYMENTS=1`; do not persist this flag on the
+project. The command makes read-only provider requests and never sends a charge
+or refund request.

@@ -42,7 +42,7 @@ User = get_user_model()
 
 class RetailPaymentTransitionTests(TestCase):
     def setUp(self):
-        self.state = IndianState.values[0]
+        self.state = IndianState.WEST_BENGAL
 
         self.user = User.objects.create_user(
             username="payment-transition-user",

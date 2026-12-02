@@ -20,6 +20,7 @@ from apps.retail_cart.services import (
 )
 
 from .forms import (
+    EndOnlineCheckoutForm,
     RazorpaySuccessForm,
     RetailCheckoutForm,
     RetailOrderCancellationForm,
@@ -41,6 +42,7 @@ from .razorpay_gateway import (
     RazorpayGatewayError,
     amount_to_subunits,
 )
+from .payment_recovery import end_online_checkout
 from .services import (
     RetailCheckoutError,
     cancel_retail_order,
@@ -655,6 +657,24 @@ def create_checkout(request):
         },
         status=201,
     )
+
+
+@login_required
+@require_POST
+def end_payment(request, order_number):
+    form = EndOnlineCheckoutForm(request.POST)
+    if not form.is_valid():
+        return _error_response(code="invalid_request", message="Correct the payment result.", status=400, fields=_form_errors(form))
+    order = get_object_or_404(RetailOrder, order_number=order_number, user=request.user, payment_method=RetailOrder.PaymentMethod.RAZORPAY)
+    attempt = get_object_or_404(RetailPaymentAttempt, order=order)
+    try:
+        order = end_online_checkout(payment_attempt=attempt, reason=form.cleaned_data["reason"])
+    except RazorpayGatewayError as exc:
+        return _gateway_error_response(exc)
+    except RetailCheckoutError as exc:
+        return _checkout_error_response(exc)
+    order = _load_order_detail_queryset().get(pk=order.pk)
+    return JsonResponse({"ok": True, "order": _serialize_order_detail(order)})
 
 
 @login_required

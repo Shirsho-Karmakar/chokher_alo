@@ -39,7 +39,7 @@ User = get_user_model()
 
 class RetailCheckoutCreationTests(TestCase):
     def setUp(self):
-        self.state = IndianState.values[0]
+        self.state = IndianState.WEST_BENGAL
 
         self.user = User.objects.create_user(
             username="checkout-customer",
@@ -434,24 +434,16 @@ class RetailCheckoutCreationTests(TestCase):
             "500.00",
         )
 
-    def test_checkout_started_blocks_creation_of_second_cart(self):
+    def test_checkout_started_does_not_block_a_separate_cart(self):
         self.add_item()
-
-        create_retail_checkout(
+        result = create_retail_checkout(
             cart=self.cart,
-            fulfillment_method=(
-                RetailOrder.FulfillmentMethod.DELIVERY
-            ),
-            payment_method=(
-                RetailOrder.PaymentMethod.RAZORPAY
-            ),
+            fulfillment_method=RetailOrder.FulfillmentMethod.DELIVERY,
+            payment_method=RetailOrder.PaymentMethod.RAZORPAY,
             shipping_address=self.address,
         )
-
-        with self.assertRaises(RetailCartError) as context:
-            get_or_create_open_retail_cart(user=self.user)
-
-        self.assertEqual(
-            context.exception.code,
-            "checkout_in_progress",
-        )
+        next_cart = get_or_create_open_retail_cart(user=self.user)
+        self.assertNotEqual(next_cart.pk, self.cart.pk)
+        self.assertEqual(next_cart.status, "open")
+        result.order.refresh_from_db()
+        self.assertEqual(result.order.status, "awaiting_payment")

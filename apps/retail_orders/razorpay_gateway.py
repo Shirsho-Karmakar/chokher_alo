@@ -176,6 +176,10 @@ class RazorpayGateway:
             path=f"payments/{payment_id}",
         )
 
+    def fetch_order_payments(self, provider_order_id: str):
+        order_id = quote(provider_order_id, safe="")
+        return self._request(method="GET", path=f"orders/{order_id}/payments")
+
     def verify_checkout_signature(
         self,
         *,

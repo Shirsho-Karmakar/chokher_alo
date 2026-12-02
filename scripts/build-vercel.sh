@@ -9,6 +9,10 @@ if [[ "${CHOKHER_ALO_EXAMPLE_LENSES:-}" == "1" && "${VERCEL_ENV:-}" != "producti
   echo "Example lens setup requires an explicitly requested production deployment." >&2
   exit 1
 fi
+if [[ "${CHOKHER_ALO_RECONCILE_PAYMENTS:-}" == "1" && "${VERCEL_ENV:-}" != "production" ]]; then
+  echo "Payment reconciliation requires an explicitly requested production deployment." >&2
+  exit 1
+fi
 # Import the deployed storage API during the build, rather than discovering an
 # incompatible SDK only when a customer requests an image or uploads a file.
 python -c 'from vercel.blob import BlobClient; from config.storage import VercelPrivateBlobStorage'
@@ -21,6 +25,9 @@ fi
 if [[ "${CHOKHER_ALO_EXAMPLE_LENSES:-}" == "1" ]]; then
   python manage.py configure_example_lenses
   python manage.py configure_example_lenses --apply --enable-frames
+fi
+if [[ "${CHOKHER_ALO_RECONCILE_PAYMENTS:-}" == "1" ]]; then
+  python manage.py reconcile_retail_payments --apply
 fi
 # Vercel's Django integration collects STATICFILES_DIRS after this build.
 # Keep the manifest in frontend/dist for Django's document renderer.

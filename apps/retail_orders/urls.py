@@ -6,6 +6,7 @@ from . import views
 app_name = "retail_orders"
 
 urlpatterns = [
+    path("orders/<str:order_number>/payment-ended/", views.end_payment, name="payment_ended"),
     path(
         "orders/<str:order_number>/invoice/",
         views.order_invoice,

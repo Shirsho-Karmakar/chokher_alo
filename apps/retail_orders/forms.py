@@ -42,6 +42,10 @@ class RazorpaySuccessForm(forms.Form):
     )
 
 
+class EndOnlineCheckoutForm(forms.Form):
+    reason = forms.ChoiceField(choices=[("failed", "Payment failed"), ("dismissed", "Payment window closed"), ("initialization_failed", "Payment could not open")])
+
+
 class RetailOrderCancellationForm(forms.Form):
     reason = forms.CharField(
         max_length=1000,
