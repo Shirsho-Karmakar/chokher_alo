@@ -8,6 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.catalog.models import Colour, ProductDesign, ProductOffer, ProductVariant
+from apps.wholesale.models import WholesaleAccount
 from .assets import vite_assets
 
 
@@ -130,6 +131,7 @@ class StorefrontTests(TestCase):
 
     def test_account_mode_isolation_survives_prefix(self):
         self.client.force_login(self.user)
+        WholesaleAccount.objects.create(user=self.user, status='approved')
         session = self.client.session
         session["account_mode"] = "wholesale"
         session.save()

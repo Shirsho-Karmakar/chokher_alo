@@ -9,6 +9,7 @@
       <a href="/admin-dashboard" {% if active == 'overview' %}aria-current="page"{% endif %}>Overview</a>
       <a href="{% url 'dashboard:prescriptions' %}" {% if active == 'prescriptions' %}aria-current="page"{% endif %}>Prescriptions</a>
       <a href="{% url 'dashboard:orders' %}" {% if active == 'orders' %}aria-current="page"{% endif %}>Orders & fulfillment</a>
+      <a href="{% url 'dashboard:wholesale' %}" {% if active == 'wholesale' %}aria-current="page"{% endif %}>Wholesale accounts</a>
       <a href="{% url 'dashboard:section' 'catalog' %}" {% if active == 'catalog' %}aria-current="page"{% endif %}>Products & stock</a>
       <a href="{% url 'dashboard:section' 'lenses' %}" {% if active == 'lenses' %}aria-current="page"{% endif %}>Lenses & pricing</a>
       <a href="{% url 'dashboard:section' 'settings' %}" {% if active == 'settings' %}aria-current="page"{% endif %}>Store settings</a>

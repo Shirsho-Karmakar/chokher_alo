@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from apps.accounts.tests.helpers import force_customer_login
 
 from apps.wholesale.models import (
     WholesaleAccount,
@@ -21,7 +22,7 @@ class WholesaleStatusViewTests(TestCase):
         self.account = WholesaleAccount.objects.create(
             user=self.user,
         )
-        self.client.force_login(self.user)
+        force_customer_login(self.client, self.user, mode='wholesale')
 
     def test_status_includes_active_verification_contacts(self):
         WholesaleVerificationContact.objects.create(
@@ -85,7 +86,5 @@ class WholesaleStatusViewTests(TestCase):
             reverse("wholesale:status")
         )
 
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(
-            response.url.startswith("/wholesale/login/?next=")
-        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()['error']['code'], 'authentication_required')

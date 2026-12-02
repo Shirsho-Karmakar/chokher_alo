@@ -1,0 +1,24 @@
+{% extends 'dashboard/base.html' %}
+{% block intro %}<p>Approve wholesale access after speaking with the customer. Verify the same mobile number they used to log in.</p>{% endblock %}
+{% block content %}
+<form class="filters" method="get">
+  <div><label for="wholesale-search">Search phone or name</label><input id="wholesale-search" type="search" name="q" value="{{ query }}" placeholder="Registered mobile number or customer name"></div>
+  <div><label for="wholesale-status">Status</label><select id="wholesale-status" name="status"><option value="pending" {% if selected_status == 'pending' %}selected{% endif %}>Awaiting verification</option><option value="all" {% if selected_status == 'all' %}selected{% endif %}>All accounts</option>{% for value, label in statuses %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <button type="submit" class="button primary">Filter accounts</button>
+</form>
+<section class="panel table-scroll"><table class="wholesale-accounts-table"><thead><tr><th>Registered mobile number</th><th>Customer</th><th>Status</th><th>Registered</th><th>Verification</th></tr></thead><tbody>
+{% for account in rows %}<tr>
+  <td data-label="Registered mobile number"><strong>{{ account.user.phone_number }}</strong></td>
+  <td data-label="Customer">{{ account.user.get_full_name|default:'Customer' }}</td>
+  <td data-label="Status"><span class="badge {{ account.status }}">{% if account.is_approved %}Verified{% else %}{{ account.get_status_display }}{% endif %}</span></td>
+  <td data-label="Registered">{{ account.created_at|date:'d M Y, H:i' }}</td>
+  <td data-label="Verification">{% if account.is_approved %}<strong>Access enabled</strong><small>{{ account.approved_by.get_full_name|default:account.approved_by.username|default:'Previously approved' }}{% if account.approved_at %} · {{ account.approved_at|date:'d M Y, H:i' }}{% endif %}</small>{% else %}
+    <form method="post" action="{% url 'dashboard:wholesale_verify' account.pk %}" onsubmit="return window.confirm('Verify {{ account.user.phone_number|escapejs }} and grant wholesale access?')">
+      {% csrf_token %}<input type="hidden" name="version" value="{{ account.verification_version }}"><input type="hidden" name="phone_number" value="{{ account.user.phone_number }}">
+      <button type="submit" class="button primary">Verify wholesale account</button>
+    </form>
+  {% endif %}</td>
+</tr>{% empty %}<tr><td colspan="5" class="empty">No wholesale accounts match these filters.</td></tr>{% endfor %}
+</tbody></table></section>
+{% include 'dashboard/pagination.html' %}
+{% endblock %}

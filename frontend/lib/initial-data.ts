@@ -4,6 +4,7 @@ export type InitialData = {
   path?: string;
   search?: string;
   demoEnabled?: boolean;
+  wholesaleVerificationPending?: boolean;
   product?: ProductDetail;
   catalogue?: { products: ProductSummary[]; pagination: Pagination };
 };

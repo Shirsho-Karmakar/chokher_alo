@@ -141,6 +141,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryCsrf = true
     if (response.status === 401 || errorPayload.error?.code === "authentication_required") {
       notifySessionChanged("expired");
     }
+    if (errorPayload.error?.code === "wholesale_verification_required") notifySessionChanged();
     throw new ApiError(
       errorPayload.error?.message || "Something went wrong.",
       errorPayload.error?.code || "api_error",

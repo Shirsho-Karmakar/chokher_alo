@@ -1,4 +1,8 @@
 from django.http import JsonResponse
+from django.shortcuts import redirect
+from django.utils.cache import patch_cache_control
+
+from apps.wholesale.permissions import has_approved_wholesale_access
 
 from .session_middleware import uses_admin_session
 
@@ -24,7 +28,7 @@ class AccountModeIsolationMiddleware:
 
     @staticmethod
     def _blocked(message):
-        return JsonResponse(
+        response = JsonResponse(
             {
                 "ok": False,
                 "error": {
@@ -34,6 +38,8 @@ class AccountModeIsolationMiddleware:
             },
             status=403,
         )
+        patch_cache_control(response, private=True, no_store=True)
+        return response
 
     def __call__(self, request):
         user = getattr(request, "user", None)
@@ -47,12 +53,15 @@ class AccountModeIsolationMiddleware:
         ):
             return self.get_response(request)
 
-        # Website documents are handled by the storefront's redirects. Only
-        # API paths should be subject to these API permission responses.
-        if not request.path.startswith("/backend/"):
-            return self.get_response(request)
-        path = request.path[len("/backend"):]
         mode = request.session.get("account_mode", "retail")
+        pending_wholesale = mode == "wholesale" and not has_approved_wholesale_access(user)
+        if not request.path_info.startswith("/backend/"):
+            if pending_wholesale and request.path_info.rstrip('/') != '/wholesale/dashboard' and not request.path_info.startswith(('/static/', '/products/', '/fonts/')):
+                response = redirect('/wholesale/dashboard')
+                patch_cache_control(response, private=True, no_store=True)
+                return response
+            return self.get_response(request)
+        path = request.path_info[len("/backend"):]
 
         if mode == "wholesale":
             if path.startswith(self.RETAIL_PREFIXES):
@@ -60,6 +69,13 @@ class AccountModeIsolationMiddleware:
                     "This wholesale session cannot access the retail store. "
                     "Sign out, then sign in through Retail."
                 )
+            if pending_wholesale and path != '/wholesale/status/' and not path.startswith(('/auth/', '/wholesale/auth/')):
+                response = JsonResponse({
+                    'ok': False,
+                    'error': {'code': 'wholesale_verification_required', 'message': 'Call 7001613061 to verify your registered number for wholesale access.'},
+                }, status=403)
+                patch_cache_control(response, private=True, no_store=True)
+                return response
 
         elif mode == "retail":
             if path.startswith(self.WHOLESALE_PREFIXES):
@@ -72,4 +88,7 @@ class AccountModeIsolationMiddleware:
             request.session["account_mode"] = "retail"
             request.session.modified = True
 
-        return self.get_response(request)
+        response = self.get_response(request)
+        if mode == 'wholesale':
+            patch_cache_control(response, private=True, no_store=True)
+        return response

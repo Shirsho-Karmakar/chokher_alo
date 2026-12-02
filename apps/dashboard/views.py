@@ -31,6 +31,7 @@ from apps.retail_orders import services as operations
 from apps.retail_orders.forms import StaffOrderNoteForm, StaffPayAtStorePaymentForm, StaffShipmentForm
 from apps.retail_orders.models import RetailOrder, RetailStockReservation
 from apps.retail_orders.views import _load_staff_order_detail_queryset, _staff_allowed_actions
+from apps.wholesale.models import WholesaleAccount
 from .forms import AnalyticsPeriodForm, PrescriptionDeleteForm, PrescriptionReviewForm
 from .analytics import business_analytics
 from .resources import RESOURCES, SECTIONS
@@ -91,6 +92,58 @@ def log_change(request, obj, summary, before, after, *, added=False):
         action_flag=ADDITION if added else CHANGE,
         change_message=json.dumps({'summary': summary, 'before': before, 'after': after}, cls=DjangoJSONEncoder),
     )
+
+
+def wholesale_verification_snapshot(account):
+    return {
+        **snapshot(account, ('status', 'approved_by', 'approved_at', 'updated_at')),
+        'phone_number': account.user.phone_number,
+        'phone_verified': account.user.phone_verified,
+        'user_active': account.user.is_active,
+        'user_id': account.user_id,
+    }
+
+
+@owner_only
+@require_safe
+def wholesale_accounts(request):
+    query = request.GET.get('q', '').strip()
+    selected_status = request.GET.get('status', 'pending')
+    accounts = WholesaleAccount.objects.select_related('user', 'approved_by')
+    if query:
+        accounts = accounts.filter(Q(user__phone_number__icontains=query.replace(' ', '')) | Q(user__first_name__icontains=query) | Q(user__last_name__icontains=query))
+    if selected_status == 'pending':
+        accounts = accounts.exclude(status=WholesaleAccount.Status.APPROVED)
+    elif selected_status in WholesaleAccount.Status.values:
+        accounts = accounts.filter(status=selected_status)
+    rows = paginate(request, accounts)
+    for account in rows:
+        account.verification_version = version(wholesale_verification_snapshot(account))
+    return page(request, 'wholesale', 'Wholesale accounts', active='wholesale', rows=rows,
+                query=query, selected_status=selected_status, statuses=WholesaleAccount.Status.choices)
+
+
+@owner_only
+@require_http_methods(['POST'])
+def wholesale_verify(request, pk):
+    with transaction.atomic():
+        account = get_object_or_404(WholesaleAccount.objects.select_for_update().select_related('user'), pk=pk)
+        before = wholesale_verification_snapshot(account)
+        if not constant_time_compare(request.POST.get('version', ''), version(before)) or request.POST.get('phone_number') != account.user.phone_number:
+            return render(request, 'dashboard/wholesale_conflict.html', {'title': 'Account changed', 'active': 'wholesale'}, status=409)
+        user = account.user
+        if not user.is_active or not user.phone_verified or not user.phone_number or user.is_staff or user.is_superuser:
+            messages.error(request, 'This account cannot be approved. It must have an active customer account with a verified login phone number.')
+        elif account.is_approved:
+            messages.info(request, f'{user.phone_number} is already verified for wholesale.')
+        else:
+            account.status = WholesaleAccount.Status.APPROVED
+            account.approved_by = request.user
+            account.approved_at = timezone.now()
+            account.save(update_fields=['status', 'approved_by', 'approved_at', 'updated_at'])
+            log_change(request, account, 'Verified registered phone number for wholesale access', before, wholesale_verification_snapshot(account))
+            messages.success(request, f'Wholesale access verified for {user.phone_number}. The customer can now check their verification status to enter.')
+    return redirect('dashboard:wholesale')
 
 
 @owner_only

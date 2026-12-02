@@ -33,6 +33,16 @@
 </head>
 <body>
   <div id="storefront-root">
+    {% if wholesale_verification_pending %}
+    <main class="wholesale-verification"><div class="wholesale-verification-card">
+      <div class="eyebrow">CHOKHER ALO · WHOLESALE</div><span class="status-pill">Verification pending</span>
+      <h1>One call to get started.</h1>
+      <p>Call <strong>7001613061</strong> from your registered mobile number to request wholesale verification. Your wholesale access will be enabled after our team approves your account.</p>
+      <p>Registered mobile number: <strong>{{ request.user.phone_number }}</strong></p>
+      <a class="btn primary" href="tel:+917001613061">Call 7001613061</a>
+      <noscript><p>Enable JavaScript to check your verification status and sign out.</p></noscript>
+    </div></main>
+    {% else %}
     <div class="page-shell">
       <div class="announcement">Now serving selected PIN codes across West Bengal</div>
       <header class="header"><div class="header-main">
@@ -76,6 +86,7 @@
       </main>
       <footer class="footer"><div class="container"><p>Chokher Alo — Eyewear and prescription lenses in West Bengal.</p><a href="/shop">Shop eyewear</a> · <a href="/login">Log in</a> · <a href="/signup">Sign in</a></div></footer>
     </div>
+    {% endif %}
   </div>
   {{ initial|json_script:'storefront-data' }}
   {% for script in assets.scripts %}<script type="module" src="{{ script }}"></script>{% endfor %}

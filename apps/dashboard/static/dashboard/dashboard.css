@@ -982,3 +982,12 @@ pre {
     flex-wrap:wrap;
   }
 }
+
+@media (max-width: 760px) {
+  .wholesale-accounts-table thead { display: none; }
+  .wholesale-accounts-table, .wholesale-accounts-table tbody, .wholesale-accounts-table tr, .wholesale-accounts-table td { display: block; width: 100%; }
+  .wholesale-accounts-table tr { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .wholesale-accounts-table tr:last-child { border-bottom: 0; }
+  .wholesale-accounts-table td { min-width: 0; padding: 8px 0; border: 0; overflow-wrap: anywhere; }
+  .wholesale-accounts-table td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+}

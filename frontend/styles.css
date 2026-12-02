@@ -887,3 +887,19 @@ img { display: block; max-width: 100%; }
 .auth-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}
 .auth-switch-prompt{margin-top:24px;font-size:14px}
 .auth-switch-prompt a{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+.wholesale-verification { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 44px 20px; background: radial-gradient(ellipse at 15% 15%, #e1eff0, transparent 55%), linear-gradient(145deg, #f6f4ee, #edf3f4); }
+.wholesale-verification-brand { color: var(--navy); font-size: 15px; font-weight: 800; letter-spacing: .1em; margin-bottom: 30px; text-align: center; }
+.wholesale-verification-brand span { display: block; margin-top: 8px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .22em; }
+.wholesale-verification-card { width: min(100%, 480px); padding: 38px; border: 1px solid #dce5e5; border-radius: 24px; background: #ffffffed; box-shadow: 0 18px 65px #183e4a0d; text-align: center; }
+.wholesale-verification-symbol { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 20px; border-radius: 50%; background: #e5f0f0; color: var(--blue); }
+.wholesale-verification-badge { display: inline-block; padding: 7px 12px; border-radius: 99px; background: #fff3dc; color: #805a1c; font-size: 11px; font-weight: 700; }
+.wholesale-verification-card h1 { font-family: Georgia, serif; font-weight: 500; font-size: clamp(36px, 7vw, 46px); line-height: 1.08; letter-spacing: -.035em; margin: 22px 0 18px; }
+.wholesale-verification-card > p { color: var(--muted); font-size: 14px; line-height: 1.75; }
+.wholesale-verification-number { display: grid; gap: 7px; padding: 18px; margin: 24px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.wholesale-verification-number span { color: var(--muted); font-size: 11px; }
+.wholesale-verification-number strong { font-size: 18px; letter-spacing: .02em; }
+.wholesale-verification-card .btn + .btn { margin-top: 10px; }
+.wholesale-verification-signout { margin-top: 24px; color: var(--muted); }
+.wholesale-verification-footnote { margin: 24px 0 0; color: var(--muted); font-size: 11px; text-align: center; }
+@media (max-width: 560px) { .wholesale-verification { padding: 28px 16px; } .wholesale-verification-card { padding: 28px 22px; } }

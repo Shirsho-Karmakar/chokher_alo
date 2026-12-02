@@ -10,6 +10,8 @@ import Product from "./pages/product/[sku]/page";
 import NotFound from "./pages/not-found";
 import { updateMetadata } from "./lib/metadata";
 import { demoEnabled } from "./lib/demo-products";
+import { initialData } from "./lib/initial-data";
+import WholesaleVerificationPending from "./components/WholesaleVerificationPending";
 
 const Login = lazy(() => import("./pages/login/page"));
 const Wishlist = lazy(() => import("./pages/wishlist/page"));
@@ -67,8 +69,16 @@ function NavigationEffects() {
 
 export default function App() {
   const location = useLocation();
-  const { session, error, refresh } = useSession();
+  const { session, loading, error, refresh } = useSession();
   const identity = session?.authenticated ? `${session.account_mode}:${session.user?.id}` : "anonymous";
+  if (session?.authenticated && session.account_mode === "wholesale" && !session.wholesale?.is_approved) {
+    return <><NavigationEffects/><WholesaleVerificationPending/></>;
+  }
+  if (!session && initialData().wholesaleVerificationPending) {
+    return <main className="wholesale-verification"><div className="wholesale-verification-card" role="status">
+      {loading ? "Checking wholesale verification…" : <>Could not check account access. <button type="button" className="btn primary" onClick={() => void refresh(true)}>Try again</button></>}
+    </div></main>;
+  }
   return <div className="page-shell"><NavigationEffects /><Header /><main>
     {error && session?.authenticated && <div className="container form-message" role="status">{error} <button type="button" className="text-button" onClick={() => void refresh()}>Try again</button></div>}
     <PageBoundary key={`${location.pathname}:${identity}`}><AccountModeGuard>

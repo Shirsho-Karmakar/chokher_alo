@@ -10,6 +10,7 @@ from django.views.decorators.http import require_safe
 
 from apps.catalog.querysets import public_product_offers
 from apps.catalog.views import CatalogueQueryError, _serialize_offer_detail, catalogue_page
+from apps.wholesale.permissions import has_approved_wholesale_access
 from .assets import vite_assets
 
 PRIVATE_PAGES = {
@@ -35,12 +36,15 @@ DESCRIPTION = "Eyewear, sunglasses and prescription-compatible lenses for custom
 
 def _document_context(request, page):
     path = request.path.rstrip("/") or "/"
+    pending = request.user.is_authenticated and request.session.get('account_mode') == 'wholesale' and not has_approved_wholesale_access(request.user)
     return {
+        "wholesale_verification_pending": pending,
         "page": page, "title": TITLES.get(page, "Page not found") + " | Chokher Alo",
         "description": DESCRIPTION, "canonical": request.build_absolute_uri(path),
         "image": request.build_absolute_uri("/products/frame-13.png"),
         "robots": "index,follow" if page in {"home", "shop", "product"} else "noindex,follow",
         "initial": {"path": request.path, "search": request.META.get("QUERY_STRING", ""),
+                    **({"wholesaleVerificationPending": True} if pending else {}),
                     "demoEnabled": settings.STOREFRONT_DEMO_CATALOG},
         "assets": vite_assets(),
     }

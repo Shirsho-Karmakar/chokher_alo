@@ -43,6 +43,7 @@ from apps.accounts.otp.services import (
     verify_phone_otp,
 )
 from apps.wholesale.models import WholesaleAccount
+from apps.wholesale.permissions import has_approved_wholesale_access
 
 
 DJANGO_MODEL_BACKEND = (
@@ -434,7 +435,7 @@ def session_status(request):
             "reference_id": account.reference_id,
             "status": account.status,
             "status_label": account.get_status_display(),
-            "is_approved": account.is_approved,
+            "is_approved": has_approved_wholesale_access(user),
         }
 
     account_mode = request.session.get(

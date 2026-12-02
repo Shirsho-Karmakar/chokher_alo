@@ -65,9 +65,10 @@ def status(request):
             "business_name": account.business_name,
             "verification": {
                 "instructions": (
-                    "Call one of the verification numbers and "
-                    "provide your wholesale reference ID."
+                    "Call 7001613061 from your registered mobile number "
+                    "to request wholesale verification. Access is enabled after approval."
                 ),
+                "phone_number": "+917001613061",
                 "contacts": contacts,
             },
         }
