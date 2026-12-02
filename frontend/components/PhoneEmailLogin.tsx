@@ -82,7 +82,7 @@ export default function PhoneEmailLogin({ wholesale, authAction }: { wholesale: 
     {attempt && !busy && !error && <div className="phone-verification-stage" aria-busy={!ready}>
       {!ready && <PhoneVerificationLoading/>}
       <iframe ref={frame} key={attempt.attempt_token} src={attempt.widget_url} title="Phone verification"
-        className={`phone-verification-frame${ready ? " is-ready" : ""}`} aria-hidden={!ready} inert={!ready} tabIndex={ready ? 0 : -1}/>
+        className={`phone-verification-frame${ready ? " is-ready" : ""}`} aria-hidden={!ready} tabIndex={ready ? 0 : -1}/>
     </div>}
     {busy && <p role="status" className="helper">Completing sign in…</p>}
     {error && <div role="alert" className="form-message">{error}<div className="form-actions"><button type="button" className="btn primary" onClick={() => setRetry(value => value + 1)}>Try again</button></div></div>}

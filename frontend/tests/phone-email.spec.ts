@@ -6,7 +6,7 @@ const resultUrl = "https://user.phone.email/user_browserVerification123.json";
 const widget = readFileSync(new URL("../../apps/accounts/templates/accounts/phone_email_widget.html", import.meta.url), "utf8")
   .replace("{{ client_id }}", clientId);
 
-async function mockPhoneEmail(page: Page, options: { failScript?: boolean; failVerification?: boolean; forbidden?: boolean } = {}) {
+async function mockPhoneEmail(page: Page, options: { failScript?: boolean; failVerification?: boolean; forbidden?: boolean; popup?: boolean } = {}) {
   let starts = 0;
   const actions: string[] = [];
   const verifications: Record<string, string>[] = [];
@@ -27,7 +27,12 @@ async function mockPhoneEmail(page: Page, options: { failScript?: boolean; failV
       label.id = 'btn_ph_login_text';
       label.textContent = 'Sign in with phone';
       button.appendChild(label);
-      button.onclick = () => phoneEmailListener({ user_json_url: '${resultUrl}' });
+      button.onclick = () => ${options.popup ? `window.open('https://auth.phone.email/log-in', 'peLoginWindow')` : `phoneEmailListener({ user_json_url: '${resultUrl}' })`};
+      window.addEventListener('message', event => {
+        if (event.origin === 'https://auth.phone.email' && event.data?.flag_phone === '1') {
+          phoneEmailListener({ user_json_url: event.data.user_json_url });
+        }
+      });
       container.appendChild(button);
     ` });
   });
@@ -160,7 +165,7 @@ for (const path of ["/login", "/signup"]) {
       await expect(page.getByRole("status")).toHaveText("Loading phone verification…");
       const frame = page.locator('iframe[title="Phone verification"]');
       await expect(frame).toHaveCSS("opacity", "0");
-      await expect(frame).toHaveAttribute("inert", "");
+      await expect(frame).toHaveCSS("visibility", "hidden");
       await expect(frame).toHaveAttribute("aria-hidden", "true");
       // A message from the page itself cannot reveal an unfinished widget.
       await page.evaluate(() => window.postMessage({ type: "chokher-alo:phone-email-ready" }, window.location.origin));
@@ -169,7 +174,8 @@ for (const path of ["/login", "/signup"]) {
       const label = path === "/login" ? "Log in with phone" : "Sign in with phone";
       await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: label })).toBeVisible();
       await expect(frame).toHaveCSS("opacity", "1");
-      await expect(frame).not.toHaveAttribute("inert", "");
+      await expect(frame).toHaveCSS("visibility", "visible");
+      await expect(frame).not.toHaveAttribute("inert");
       await expect(page.getByRole("status")).toHaveCount(0);
     } finally { release(); }
   });
@@ -216,3 +222,36 @@ test("Phone.Email hides an invalid widget response and offers a fresh retry afte
   await expect(page.frameLocator('iframe[title="Phone verification"]').getByRole("button", { name: "Sign in with phone" })).toBeVisible();
   expect(mocked.starts).toBe(2);
 });
+
+for (const path of ['/login', '/signup']) {
+  test(`Phone.Email ${path} native fallback completes verification when script popups are blocked`, async ({ page, context }) => {
+    const mocked = await mockPhoneEmail(page, { popup: true });
+    await page.addInitScript(() => {
+      if (window !== window.top) window.open = () => null;
+    });
+    await context.route('https://auth.phone.email/log-in**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Phone verification test</title><script>
+      if (!window.opener) throw new Error('The verification callback lost its opener');
+      window.opener.postMessage({ flag_phone: '1', user_json_url: '${resultUrl}' }, 'http://127.0.0.1:8021');
+    </script>` }));
+    await page.goto(path);
+    const frame = page.frameLocator('iframe[title="Phone verification"]');
+    const label = path === '/login' ? 'Log in with phone' : 'Sign in with phone';
+    await frame.getByRole('button', { name: label }).click();
+    expect(mocked.verifications).toHaveLength(0);
+    const link = frame.getByRole('link', { name: 'Open phone verification', exact: true });
+    const url = new URL((await link.getAttribute('href'))!);
+    expect(url.origin).toBe('https://auth.phone.email');
+    expect(url.pathname).toBe('/log-in');
+    expect(url.searchParams.get('client_id')).toBe(clientId);
+    expect(url.searchParams.get('auth_type')).toBe('8');
+    expect(url.searchParams.get('origin')).toBe('http://127.0.0.1:8021/test-phone-email-widget');
+    await expect(link).toHaveAttribute('rel', 'opener');
+    const opened = page.waitForEvent('popup');
+    await link.click();
+    const popup = await opened;
+    await expect(page).toHaveURL(/\/account$/);
+    expect(mocked.verifications).toEqual([{ attempt_token: 'attempt-1', user_json_url: resultUrl }]);
+    expect((await (await page.request.get('/backend/auth/session/')).json()).authenticated).toBe(true);
+    await popup.close();
+  });
+}

@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Verify your phone</title>
-  <style>body{margin:0;padding:12px 0;font-family:Arial,sans-serif}.pe_signin_button{display:flex;justify-content:center}button{max-width:100%}</style>
+  <style>body{margin:0;padding:12px 0;font-family:Arial,sans-serif}.pe_signin_button{display:flex;justify-content:center}button{max-width:100%}.verification-alternative{margin:14px 8px 0;text-align:center;color:#637780;font-size:12px;line-height:1.6}.verification-alternative a{color:#00647b;font-weight:600;text-underline-offset:3px}.verification-alternative a:focus-visible{outline:2px solid #00647b;outline-offset:3px}</style>
 </head>
 <body>
   <div class="pe_signin_button" data-client-id="{{ client_id }}" data-button-label="{{ button_label }}"></div>
+  <p class="verification-alternative" hidden id="verification-alternative">Button not responding? <a id="verification-direct-link" target="peLoginWindow" rel="opener">Open phone verification</a></p>
   <script>
     var widget = document.querySelector('.pe_signin_button');
     var scriptLoaded = false;
@@ -17,6 +18,15 @@
       var text = widget.querySelector('#btn_ph_login_text');
       if (text && text.textContent !== widget.dataset.buttonLabel) text.textContent = widget.dataset.buttonLabel;
       if (!readySent && scriptLoaded && text && widget.querySelector('button') && getComputedStyle(widget).visibility === 'visible') {
+        // A native link is a fallback for browsers that restrict script popups.
+        // Keep this document as the opener so the provider's result listener
+        // and the server-bound verification attempt remain intact.
+        var authenticationUrl = new URL('https://auth.phone.email/log-in');
+        authenticationUrl.searchParams.set('client_id', widget.dataset.clientId);
+        authenticationUrl.searchParams.set('auth_type', '8');
+        authenticationUrl.searchParams.set('origin', window.location.href);
+        document.getElementById('verification-direct-link').href = authenticationUrl.href;
+        document.getElementById('verification-alternative').hidden = false;
         readySent = true;
         window.parent.postMessage({type: "chokher-alo:phone-email-ready"}, window.location.origin);
       }
