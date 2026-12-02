@@ -67,7 +67,7 @@ test("zero power adds the frame and lenses and completes COD checkout without po
   await page.getByRole("button", { name: /^Zero power/ }).click();
   await expect(page.getByRole("button", { name: /^Anti-glare/ })).toBeEnabled();
   await page.getByRole("button", { name: /^Blue cut lenses/ }).click();
-  await expect(page.getByText("Zero-power lenses do not need a prescription.")).toBeVisible();
+  await expect(page.getByText("No prescription needed.")).toBeVisible();
   await page.getByRole("button", { name: "Add to bag", exact: true }).click();
   await page.waitForURL("**/cart");
   await expect(page.locator(".cart-lens-details")).toContainText("Blue ray cut");

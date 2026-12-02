@@ -40,12 +40,12 @@ export default function PowerEntry({ multifocal = false, onSaved }: {
 
   return <div className="power-entry">
     <div className="power-methods" aria-label="How would you like to add power?">
-      <button type="button" className={`choice-button ${mode === "manual" ? "selected" : ""}`} aria-pressed={mode === "manual"} disabled={busy} onClick={() => { setMode("manual"); setErrors([]); }}><span className="power-method-art"><LensArtwork kind="manual"/></span><div><strong>Enter power manually</strong><span>Enter the values for your right and left eye.</span></div></button>
-      <button type="button" className={`choice-button ${mode === "upload" ? "selected" : ""}`} aria-pressed={mode === "upload"} disabled={busy} onClick={() => { setMode("upload"); setErrors([]); }}><span className="power-method-art"><LensArtwork kind="upload"/></span><div><strong>Upload prescription</strong><span>Our team will read it and enter the powers for you.</span></div></button>
+      <button type="button" className={`choice-button ${mode === "manual" ? "selected" : ""}`} aria-pressed={mode === "manual"} disabled={busy} onClick={() => { setMode("manual"); setErrors([]); }}><span className="power-method-art"><LensArtwork kind="manual"/></span><div><strong>Enter power manually</strong><span>Copy from your prescription</span></div></button>
+      <button type="button" className={`choice-button ${mode === "upload" ? "selected" : ""}`} aria-pressed={mode === "upload"} disabled={busy} onClick={() => { setMode("upload"); setErrors([]); }}><span className="power-method-art"><LensArtwork kind="upload"/></span><div><strong>Upload prescription</strong><span>We’ll enter your powers</span></div></button>
     </div>
     {mode && <form key={mode} onSubmit={submit} className="power-entry-form">
       {mode === "manual" ? <>
-        <p className="helper">Copy the values from your prescription, including + or − signs. Enter 0 for sphere if there is no spherical power. Leave cylinder blank if there is no cylindrical power. Our team will review your entries.</p>
+        <p className="helper">Keep + / − signs. No sphere? Enter 0. No cylinder? Leave it blank. Team review included.</p>
         <div className="power-eye-grid">{(["right", "left"] as const).map(eye => <fieldset key={eye}>
           <legend>{eye === "right" ? "Right eye (OD)" : "Left eye (OS)"}</legend>
           <div className="field"><label htmlFor={`${eye}-sphere`}>Sphere (SPH)</label><input id={`${eye}-sphere`} name={`${eye}-sphere`} type="number" step="0.01" required placeholder="e.g. -1.25" /></div>
@@ -57,7 +57,7 @@ export default function PowerEntry({ multifocal = false, onSaved }: {
         </fieldset>)}</div>
       </> : <div className="upload-drop">
         <label htmlFor="lens-prescription-file"><strong>Prescription image or PDF</strong></label>
-        <p className="helper">Upload a clear image showing both eyes. Our team will enter and check the powers.</p>
+        <p className="helper">Show both eyes clearly. We’ll enter and check your powers.</p>
         <input id="lens-prescription-file" type="file" name="prescription_file" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
         <small>JPG, PNG, WebP or PDF · Up to 10 MB</small>
       </div>}
